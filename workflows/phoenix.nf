@@ -57,6 +57,10 @@ include { GET_TRIMD_STATS                } from '../modules/local/get_trimd_stat
 include { DETERMINE_TAXA_ID              } from '../modules/local/determine_taxa_id'
 include { SHIGAPASS                      } from '../modules/local/shigapass'
 include { CHECK_SHIGAPASS_TAXA           } from '../modules/local/check_shigapass_taxa'
+include { ECTYPER                        } from '../modules/local/ectyper'
+include { SISTR                          } from '../modules/local/sistr'
+include { KLEBORATE                      } from '../modules/local/kleborate'
+include { SCCMEC                         } from '../modules/local/sccmec'
 include { PROKKA                         } from '../modules/local/prokka'
 include { GET_TAXA_FOR_AMRFINDER         } from '../modules/local/get_taxa_for_amrfinder'
 include { AMRFINDERPLUS_RUN              } from '../modules/local/run_amrfinder'
@@ -430,6 +434,69 @@ workflow PHOENIX_EXTERNAL {
         )
         ch_versions = ch_versions.mix(CHECK_SHIGAPASS_TAXA.out.versions)
 
+        ////////////////////////////////////// ECTYPER //////////////////////////////////////
+        // Run ECTyper on Escherichia samples (post-ShigaPass taxa correction; not Shigella)
+        ectyper_ch = CHECK_SHIGAPASS_TAXA.out.tax_file
+            .concat(DETERMINE_TAXA_ID.out.taxonomy)
+            .unique{ meta, file -> [meta.id] }
+            .map{ it -> get_taxa(it) }
+            .filter{ taxa, meta, taxonomy -> taxa.contains("Escherichia") }
+            .map{ taxa, meta, taxonomy -> [[id:meta.id], taxonomy] }
+            .join(BBMAP_REFORMAT.out.filtered_scaffolds.map{ meta, filtered_scaffolds -> [[id:meta.id], filtered_scaffolds]}, by: [0])
+            .join(SCAFFOLD_COUNT_CHECK.out.outcome.splitCsv(strip:true, by:5).map{ meta, fairy_outcome -> [[id:meta.id], [fairy_outcome[0][0], fairy_outcome[1][0], fairy_outcome[2][0], fairy_outcome[3][0], fairy_outcome[4][0]]]}, by: [0])
+            .filter { meta, taxonomy, filtered_scaffolds, fairy_outcome -> fairy_outcome[4] == "PASSED: More than 0 scaffolds in ${meta.id} after filtering."}
+            .map{ meta, taxonomy, filtered_scaffolds, fairy_outcome -> return [meta, filtered_scaffolds ] }
+
+        ECTYPER (
+            ectyper_ch
+        )
+        ch_versions = ch_versions.mix(ECTYPER.out.versions)
+
+        ////////////////////////////////////// SISTR //////////////////////////////////////
+        // Run SISTR on Salmonella samples (O/H antigen + serovar prediction)
+        sistr_ch = CHECK_SHIGAPASS_TAXA.out.tax_file
+            .concat(DETERMINE_TAXA_ID.out.taxonomy)
+            .unique{ meta, file -> [meta.id] }
+            .map{ it -> get_taxa(it) }
+            .filter{ taxa, meta, taxonomy -> taxa.contains("Salmonella") }
+            .map{ taxa, meta, taxonomy -> [[id:meta.id], taxonomy] }
+            .join(BBMAP_REFORMAT.out.filtered_scaffolds.map{ meta, filtered_scaffolds -> [[id:meta.id], filtered_scaffolds]}, by: [0])
+            .join(SCAFFOLD_COUNT_CHECK.out.outcome.splitCsv(strip:true, by:5).map{ meta, fairy_outcome -> [[id:meta.id], [fairy_outcome[0][0], fairy_outcome[1][0], fairy_outcome[2][0], fairy_outcome[3][0], fairy_outcome[4][0]]]}, by: [0])
+            .filter { meta, taxonomy, filtered_scaffolds, fairy_outcome -> fairy_outcome[4] == "PASSED: More than 0 scaffolds in ${meta.id} after filtering."}
+            .map{ meta, taxonomy, filtered_scaffolds, fairy_outcome -> return [meta, filtered_scaffolds ] }
+
+        SISTR (
+            sistr_ch
+        )
+        ch_versions = ch_versions.mix(SISTR.out.versions)
+
+        ////////////////////////////////////// KLEBORATE //////////////////////////////////////
+        // Run Kleborate on Klebsiella samples (KPSC profile; -p kpsc covers K. pneumoniae SC)
+        kleborate_taxa_ch = DETERMINE_TAXA_ID.out.taxonomy.map{it -> get_taxa(it)}.filter{it, meta, taxonomy -> it.contains("Klebsiella")}.map{get_taxa_output, meta, taxonomy -> [[id:meta.id], taxonomy ]}
+            .join(BBMAP_REFORMAT.out.filtered_scaffolds.map{                                  meta, filtered_scaffolds -> [[id:meta.id], filtered_scaffolds]}, by: [0])
+            .join(SCAFFOLD_COUNT_CHECK.out.outcome.splitCsv(strip:true, by:5).map{            meta, fairy_outcome      -> [meta, [fairy_outcome[0][0], fairy_outcome[1][0], fairy_outcome[2][0], fairy_outcome[3][0], fairy_outcome[4][0]]]}, by: [0])
+            .filter { meta, taxonomy, filtered_scaffolds, fairy_outcome -> fairy_outcome[4] == "PASSED: More than 0 scaffolds in ${meta.id} after filtering."}
+            .map{ meta, taxonomy, filtered_scaffolds, fairy_outcome -> return [meta, filtered_scaffolds ] }
+
+        KLEBORATE (
+            kleborate_taxa_ch
+        )
+        ch_versions = ch_versions.mix(KLEBORATE.out.versions)
+
+        ////////////////////////////////////// SCCMEC //////////////////////////////////////
+        // Run sccmec on all Staphylococcus samples (SCCmec cassette typing; covers S. aureus,
+        // S. pseudintermedius, S. epidermidis, etc. - anything genus Staphylococcus)
+        sccmec_taxa_ch = DETERMINE_TAXA_ID.out.taxonomy.map{it -> get_taxa(it)}.filter{it, meta, taxonomy -> it.contains("Staphylococcus")}.map{get_taxa_output, meta, taxonomy -> [[id:meta.id], taxonomy ]}
+            .join(BBMAP_REFORMAT.out.filtered_scaffolds.map{                                  meta, filtered_scaffolds -> [[id:meta.id], filtered_scaffolds]}, by: [0])
+            .join(SCAFFOLD_COUNT_CHECK.out.outcome.splitCsv(strip:true, by:5).map{            meta, fairy_outcome      -> [meta, [fairy_outcome[0][0], fairy_outcome[1][0], fairy_outcome[2][0], fairy_outcome[3][0], fairy_outcome[4][0]]]}, by: [0])
+            .filter { meta, taxonomy, filtered_scaffolds, fairy_outcome -> fairy_outcome[4] == "PASSED: More than 0 scaffolds in ${meta.id} after filtering."}
+            .map{ meta, taxonomy, filtered_scaffolds, fairy_outcome -> return [meta, filtered_scaffolds ] }
+
+        SCCMEC (
+            sccmec_taxa_ch
+        )
+        ch_versions = ch_versions.mix(SCCMEC.out.versions)
+
         ////////////////////////////////////// PHOENIX //////////////////////////////////////
         // Perform MLST steps on isolates (with srst2 on internal samples)
         DO_MLST (
@@ -552,19 +619,31 @@ workflow PHOENIX_EXTERNAL {
             .join(CHECK_SHIGAPASS_TAXA.out.ani_best_hit.concat(FORMAT_ANI.out.ani_best_hit).unique{ meta, file-> [meta.id] }
                                 .map{                               meta, ani_best_hit           -> [[id:meta.id], ani_best_hit]},           by: [0])
 
-        // Create a combined channel that contains all IDs from both line_summary_ch and SHIGAPASS.out.summary and handle the case where SHIGAPASS.out.summary might be empty
-        shigapass_combined_ch = filtered_scaffolds_ch.map{ meta, scaffolds -> [[id:meta.id], meta.id] }  // Transform to [[meta.id], meta.id] for joining
-                    .join(SHIGAPASS.out.summary, by: 0, remainder: true)  // Join on first element (meta.id)
-                    .map{ id, original_id, shigapass_file -> [id, shigapass_file ?: [], []]}  // If shigapass_file is null, use empty list, and add an empty list for the line summary to maintain the structure
-
-        // Combine actual SHIGAPASS entries with backup empty entries and join with the original line_summary_ch
-        line_summary_ch = line_summary_ch.join(shigapass_combined_ch, by: [0])
-
-        // Join abricate results (remainder: true so samples without hits still proceed)
+        // Attach optional serotyping/summary inputs onto line_summary_ch (driver).
+        // remainder:true keeps samples without those tools; filter drops tool-only orphans.
         line_summary_ch = line_summary_ch
+            .join(SHIGAPASS.out.summary.map{ meta, summary -> [[id:meta.id], summary] }, by: [0], remainder: true)
+            .filter{ row -> row[1] != null }
+            .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
+            .map{ row -> row + [[]] }            // old_software_version placeholder
             .join(abricate_vfdb_ch.map{ meta, report -> [[id:meta.id], report] }, by: [0], remainder: true)
+            .filter{ row -> row[1] != null }
+            .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
             .join(abricate_plasmidfinder_ch.map{ meta, report -> [[id:meta.id], report] }, by: [0], remainder: true)
-            .map{ tuple -> tuple.collect{ it == null ? [] : it } }
+            .filter{ row -> row[1] != null }
+            .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
+            .join(ECTYPER.out.tsv.map{ meta, report -> [[id:meta.id], report] }, by: [0], remainder: true)
+            .filter{ row -> row[1] != null }
+            .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
+            .join(SISTR.out.tsv.map{ meta, report -> [[id:meta.id], report] }, by: [0], remainder: true)
+            .filter{ row -> row[1] != null }
+            .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
+            .join(KLEBORATE.out.report.map{ meta, report -> [[id:meta.id], report] }, by: [0], remainder: true)
+            .filter{ row -> row[1] != null }
+            .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
+            .join(SCCMEC.out.tsv.map{ meta, report -> [[id:meta.id], report] }, by: [0], remainder: true)
+            .filter{ row -> row[1] != null }
+            .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
 
         // Generate summary per sample that passed SPAdes
         CREATE_SUMMARY_LINE (
@@ -635,7 +714,11 @@ workflow PHOENIX_EXTERNAL {
                 GAMMA_PF.out.gamma,
                 GAMMA_HV.out.gamma,
                 CHECK_SHIGAPASS_TAXA.out.ani_best_hit.concat(FORMAT_ANI.out.ani_best_hit).unique{ meta, file-> [meta.id] },
-                SHIGAPASS.out.summary
+                SHIGAPASS.out.summary,
+                ECTYPER.out.tsv,
+                SISTR.out.tsv,
+                KLEBORATE.out.report,
+                SCCMEC.out.tsv
             )
             .groupTuple()
             .map { meta, files ->

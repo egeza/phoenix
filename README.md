@@ -1,7 +1,7 @@
 # :fire::bird::fire: PHoeNIx: A short-read pipeline for healthcare-associated and antimicrobial resistant pathogens
 
 > **This is a customised fork** ([egeza/phoenix](https://github.com/egeza/phoenix)) of [CDCgov/phoenix](https://github.com/CDCgov/phoenix) **v2.3.1**, maintained for microbial genomics WGS analysis at AIMS.
-> Custom additions: MIXED mode (local + SRA reads), DRR accession support, QUAST N50/longest contig in summary, Abricate virulence (ecoli_vf / vfdb) and PlasmidFinder for all samples.
+> Custom additions: MIXED mode (local + SRA reads), DRR accession support, QUAST N50/L50/longest contig in summary, Abricate virulence (ecoli_vf / vfdb) and PlasmidFinder for all samples, **ECTyper** (*Escherichia* O:H serotyping), and **SISTR** (*Salmonella* serovar typing).
 > See [docs/CUSTOM_FEATURES.md](docs/CUSTOM_FEATURES.md) for full details and a tool version comparison with phoenix_v1 (v2.2.0).
 
 ---

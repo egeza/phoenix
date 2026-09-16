@@ -17,7 +17,7 @@ import csv
 import string
 from Bio import SeqIO
 from itertools import chain
-from species_specific_griphin import  transform_value, create_shiga_df, double_check_taxa_id, fill_taxa_id
+from species_specific_griphin import  transform_value, create_shiga_df, create_ectyper_df, merge_ectyper_df, create_sistr_df, merge_sistr_df, create_kleborate_df, merge_kleborate_df, double_check_taxa_id, fill_taxa_id
 
 
 ##Makes a summary Excel file when given a series of output summary line files from PhoeNiX
@@ -1138,6 +1138,9 @@ def extract_confidence(row):
 def main():
     args = parseArgs()
     shiga_df = pd.DataFrame()
+    ectyper_df = pd.DataFrame()
+    sistr_df = pd.DataFrame()
+    kleborate_df = pd.DataFrame()
     # create empty lists to append to later
     Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, Scaffold_Count_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L, \
     busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, data_location_L, parent_folder_L, full_busco_line_L = ([] for i in range(29))
@@ -1170,15 +1173,31 @@ def main():
             gc_metrics, assembly_ratio_metrics, QC_result, QC_reason, full_busco_line, \
             data_location_L, parent_folder_L, Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L, \
             Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, full_busco_line_L)
+            # Use the same robust final-taxonomy fallback (FastANI -> Kraken2 weighted-asmbld ->
+            # Kraken2 trimmed reads) that Final_Taxa_ID uses later in the summary, instead of the
+            # raw FastANI-only call - see GRiPHin.py for the full rationale.
+            robust_taxa = fill_taxa_id({
+                'Taxa_Source'            : assembly_ratio_metrics[2],
+                'FastANI_Organism'       : FastANI_output_list[3],
+                'Kraken_ID_WtAssembly_%' : Asmbld_kraken,
+                'Kraken_ID_Raw_Reads_%'  : Trim_kraken,
+                'ShigaPass_Organism'     : FastANI_output_list[3],
+            })
             if args.shigapass == True:
-                shiga_df = create_shiga_df(directory, sample_name, shiga_df, FastANI_output_list[3], "")
+                shiga_df = create_shiga_df(directory, sample_name, shiga_df, robust_taxa, "")
+                ectyper_df = create_ectyper_df(directory, sample_name, ectyper_df, robust_taxa, "")
+            sistr_df = create_sistr_df(directory, sample_name, sistr_df, robust_taxa, "")
+            kleborate_df = create_kleborate_df(directory, sample_name, kleborate_df, robust_taxa, "")
     # combine all lists into a dataframe
     df, busco_df = Create_df(args.phx_version, data_location_L, parent_folder_L, Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L, \
     Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, full_busco_line_L)
     if args.shigapass == True:
         df = double_check_taxa_id(shiga_df, df)
+        df = merge_ectyper_df(ectyper_df, df)
     else:
         df['Final_Taxa_ID'] = df.apply(fill_taxa_id, axis=1)
+    df = merge_sistr_df(sistr_df, df)
+    df = merge_kleborate_df(kleborate_df, df)
     (qc_max_row, qc_max_col) = df.shape
     final_df, ar_max_col, columns_to_highlight, final_ar_df, ar_db_col = clean_ar_df(df, ar_df, args.bldb)
     # Checking if there was a control sheet submitted

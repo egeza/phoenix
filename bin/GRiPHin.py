@@ -17,7 +17,7 @@ import string
 from Bio import SeqIO
 from itertools import chain
 from pathlib import Path
-from species_specific_griphin import try_paths, clean_and_format_centar_dfs, create_centar_combined_df, transform_value, create_shiga_df, double_check_taxa_id, fill_taxa_id
+from species_specific_griphin import try_paths, clean_and_format_centar_dfs, create_centar_combined_df, transform_value, create_shiga_df, create_ectyper_df, merge_ectyper_df, create_sistr_df, merge_sistr_df, create_kleborate_df, merge_kleborate_df, create_sccmec_df, merge_sccmec_df, double_check_taxa_id, fill_taxa_id
 
 # Set display options to show all rows and columns
 pd.set_option('display.max_rows', None)  # Show all rows
@@ -197,6 +197,35 @@ def get_scaffold_count(quast_report):
                 scaffolds = int(line.split()[-1])
                 break
     return scaffolds
+
+def get_quast_metric(quast_report, metric_name):
+    """Return a QUAST summary.tsv metric by exact first-column name."""
+    value = 'Unknown'
+    try:
+        with open(quast_report, 'r') as f:
+            for line in f:
+                parts = line.strip().split('\t')
+                if parts and parts[0].strip() == metric_name:
+                    value = parts[-1]
+                    break
+    except Exception:
+        pass
+    return value
+
+def get_assembly_contig_metrics(quast_report):
+    """Return N50, L50, and largest contig from QUAST."""
+    n50 = get_quast_metric(quast_report, 'N50')
+    l50 = get_quast_metric(quast_report, 'L50')
+    longest = 'Unknown'
+    try:
+        with open(quast_report, 'r') as f:
+            for line in f:
+                if 'Largest contig' in line:
+                    longest = line.strip().split('\t')[-1]
+                    break
+    except Exception:
+        pass
+    return n50, l50, longest
 
 def Get_BUSCO_Gene_Count(busco_short_summary):
     """Parse BUSCO file to get the lineage and % of matching BUSCOs"""
@@ -887,6 +916,11 @@ def Get_Metrics(phoenix_entry, scaffolds_entry, set_coverage, srst2_ar_df, pf_df
         print("Warning: " + sample_name + "_summary.tsv not found")
         Scaffold_Count = 'Unknown'
     try:
+        N50, L50, Longest_Contig = get_assembly_contig_metrics(quast_report)
+    except FileNotFoundError:
+        print("Warning: " + sample_name + "_summary.tsv not found for N50/L50/Longest contig")
+        N50 = L50 = Longest_Contig = 'Unknown'
+    try:
         busco_metrics = Get_BUSCO_Gene_Count(busco_short_summary)
     except FileNotFoundError:
         if phoenix_entry == False: # suppress warning when busco is not run
@@ -1073,7 +1107,7 @@ def Get_Metrics(phoenix_entry, scaffolds_entry, set_coverage, srst2_ar_df, pf_df
     except:
         warnings = ""
     return srst2_ar_df, pf_df, ar_df, hv_df, Q30_R1_per, Q30_R2_per, Total_Raw_Seq_bp, Total_Raw_reads, Paired_Trimmed_reads, Total_Trimmed_reads, Trim_kraken, Asmbld_kraken, Coverage, Assembly_Length, FastANI_output_list, warnings, alerts, \
-    Scaffold_Count, busco_metrics, gc_metrics, assembly_ratio_metrics, QC_result, QC_reason, MLST_scheme_1, MLST_scheme_2, MLST_type_1, MLST_type_2, MLST_alleles_1, MLST_alleles_2, MLST_source_1, MLST_source_2
+    Scaffold_Count, N50, L50, Longest_Contig, busco_metrics, gc_metrics, assembly_ratio_metrics, QC_result, QC_reason, MLST_scheme_1, MLST_scheme_2, MLST_type_1, MLST_type_2, MLST_alleles_1, MLST_alleles_2, MLST_source_1, MLST_source_2
     
 
 def Get_Files(directory1, sample_name, directory2, updater):
@@ -1215,9 +1249,9 @@ def Get_Files(directory1, sample_name, directory2, updater):
     return trim_stats, raw_stats, kraken_trim, kraken_trim_report, kraken_wtasmbld_report, kraken_wtasmbld, quast_report, mlst_file, fairy_file, spades_fairy_file, busco_short_summary, asmbld_ratio, gc, gamma_ar_file, gamma_pf_file, gamma_hv_file, fast_ani_file, tax_file, srst2_file
 
 def Append_Lists(data_location, parent_folder, sample_name, Q30_R1_per, Q30_R2_per, Total_Raw_Seq_bp, Total_Seq_reads, Paired_Trimmed_reads, Total_trim_Seq_reads, Trim_kraken, Asmbld_kraken, Coverage, Assembly_Length, FastANI_output_list, warnings, alerts, \
-            Scaffold_Count, busco_metrics, gc_metrics, assembly_ratio_metrics, QC_result, QC_reason, MLST_scheme_1, MLST_scheme_2, MLST_type_1, MLST_type_2, MLST_alleles_1, MLST_alleles_2, MLST_source_1, MLST_source_2, \
+            Scaffold_Count, N50, L50, Longest_Contig, busco_metrics, gc_metrics, assembly_ratio_metrics, QC_result, QC_reason, MLST_scheme_1, MLST_scheme_2, MLST_type_1, MLST_type_2, MLST_alleles_1, MLST_alleles_2, MLST_source_1, MLST_source_2, \
             data_location_L, parent_folder_L, Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L,Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L, \
-            Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L):
+            Scaffold_Count_L, N50_L, L50_L, Longest_Contig_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L):
         data_location_L.append(data_location)
         parent_folder_L.append(parent_folder)
         Sample_Names.append(str(sample_name))
@@ -1237,6 +1271,9 @@ def Append_Lists(data_location, parent_folder, sample_name, Q30_R1_per, Q30_R2_p
         fastani_coverage_L.append(FastANI_output_list[2])
         gc_L.append(gc_metrics[1])
         Scaffold_Count_L.append(Scaffold_Count)
+        N50_L.append(N50)
+        L50_L.append(L50)
+        Longest_Contig_L.append(Longest_Contig)
         busco_lineage_L.append(busco_metrics[0])
         percent_busco_L.append(busco_metrics[1])
         assembly_ratio_L.append(assembly_ratio_metrics[0])
@@ -1255,10 +1292,10 @@ def Append_Lists(data_location, parent_folder, sample_name, Q30_R1_per, Q30_R2_p
         MLST_source_1_L.append(MLST_source_1)
         MLST_source_2_L.append(MLST_source_2)
         return data_location_L, parent_folder_L, Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L, \
-        Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L
+        Scaffold_Count_L, N50_L, L50_L, Longest_Contig_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L
 
 def Create_df(phx_version, phoenix, data_location_L, parent_folder_L, Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L,
-Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L):
+Scaffold_Count_L, N50_L, L50_L, Longest_Contig_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L):
     phx_version_L = [str(phx_version)] * len(Sample_Names)
     #combine all metrics into a dataframe
     if phoenix == True:
@@ -1279,6 +1316,9 @@ Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, asse
         'Estimated_Trimmed_Coverage' : Coverage_L,
         'GC[%]'                      : gc_L,
         'Scaffolds'                  : Scaffold_Count_L,
+        'N50'                        : N50_L,
+        'L50'                        : L50_L,
+        'Longest_Contig'             : Longest_Contig_L,
         'Assembly_Length'            : Assembly_Length_L,
         'Assembly_Ratio'             : assembly_ratio_L,
         'Assembly_StDev'             : assembly_stdev_L,
@@ -1316,6 +1356,9 @@ Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, asse
         'Estimated_Trimmed_Coverage' : Coverage_L,
         'GC[%]'                      : gc_L,
         'Scaffolds'                  : Scaffold_Count_L,
+        'N50'                        : N50_L,
+        'L50'                        : L50_L,
+        'Longest_Contig'             : Longest_Contig_L,
         'Assembly_Length'            : Assembly_Length_L,
         'Assembly_Ratio'             : assembly_ratio_L,
         'Assembly_StDev'             : assembly_stdev_L,
@@ -1922,13 +1965,17 @@ def main():
     args = parseArgs()
     print("OSV:",args.old_software_version)
     # create empty lists to append to later
-    Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, Scaffold_Count_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L, \
-    busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L, data_location_L, parent_folder_L= ([] for i in range(36))
+    Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, Scaffold_Count_L, N50_L, L50_L, Longest_Contig_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L, \
+    busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L, data_location_L, parent_folder_L= ([] for i in range(39))
     ar_df = pd.DataFrame() #create empty dataframe to fill later for AR genes
     pf_df = pd.DataFrame() #create another empty dataframe to fill later for Plasmid markers
     hv_df = pd.DataFrame() #create another empty dataframe to fill later for hypervirulence genes
     srst2_ar_df = pd.DataFrame()
     shiga_df = pd.DataFrame()
+    ectyper_df = pd.DataFrame()
+    sistr_df = pd.DataFrame()
+    kleborate_df = pd.DataFrame()
+    sccmec_df = pd.DataFrame()
     centar_dfs = []
     #import the ar thresholds:
     ar_gene_thresholds = parse_vars(args.ar_gene_thresholds)
@@ -1982,17 +2029,38 @@ def main():
             #print("D:", directory, "D2:", directory2, "Sample:", sample_name, "Data_location:", data_location, "Parent_folder:", parent_folder)
             trim_stats, raw_stats, kraken_trim, kraken_trim_report, kraken_wtasmbld_report, kraken_wtasmbld, quast_report, mlst_file, fairy_file, spades_fairy_file, busco_short_summary, asmbld_ratio, gc, gamma_ar_file, gamma_pf_file, gamma_hv_file, fast_ani_file, tax_file, srst2_file = Get_Files(directory, sample_name, directory2, args.updater)
             #Get the metrics for the sample
-            srst2_ar_df, pf_df, ar_df, hv_df, Q30_R1_per, Q30_R2_per, Total_Raw_Seq_bp, Total_Seq_reads, Paired_Trimmed_reads, Total_trim_Seq_reads, Trim_kraken, Asmbld_kraken, Coverage, Assembly_Length, FastANI_output_list, warnings, alerts, Scaffold_Count, busco_metrics, gc_metrics, assembly_ratio_metrics, QC_result, \
+            srst2_ar_df, pf_df, ar_df, hv_df, Q30_R1_per, Q30_R2_per, Total_Raw_Seq_bp, Total_Seq_reads, Paired_Trimmed_reads, Total_trim_Seq_reads, Trim_kraken, Asmbld_kraken, Coverage, Assembly_Length, FastANI_output_list, warnings, alerts, Scaffold_Count, N50, L50, Longest_Contig, busco_metrics, gc_metrics, assembly_ratio_metrics, QC_result, \
             QC_reason, MLST_scheme_1, MLST_scheme_2, MLST_type_1, MLST_type_2, MLST_alleles_1, MLST_alleles_2, MLST_source_1, MLST_source_2 = Get_Metrics(args.phoenix, args.scaffolds, args.set_coverage, srst2_ar_df, pf_df, ar_df, hv_df, trim_stats, raw_stats, kraken_trim, kraken_trim_report, kraken_wtasmbld_report, kraken_wtasmbld, quast_report, busco_short_summary, asmbld_ratio, gc, sample_name, mlst_file, fairy_file, spades_fairy_file, gamma_ar_file, gamma_pf_file, gamma_hv_file, fast_ani_file, tax_file, srst2_file, ar_dic, ar_gene_thresholds, args.ar_db, args.bldb)
             #Collect this mess of variables into appeneded lists
             data_location_L, parent_folder_L, Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L , alerts_L, \
-            Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L , MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L = Append_Lists(data_location, parent_folder, sample_name, \
-            Q30_R1_per, Q30_R2_per, Total_Raw_Seq_bp, Total_Seq_reads, Paired_Trimmed_reads, Total_trim_Seq_reads, Trim_kraken, Asmbld_kraken, Coverage, Assembly_Length, FastANI_output_list, warnings, alerts, Scaffold_Count, busco_metrics, \
+            Scaffold_Count_L, N50_L, L50_L, Longest_Contig_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L , MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L = Append_Lists(data_location, parent_folder, sample_name, \
+            Q30_R1_per, Q30_R2_per, Total_Raw_Seq_bp, Total_Seq_reads, Paired_Trimmed_reads, Total_trim_Seq_reads, Trim_kraken, Asmbld_kraken, Coverage, Assembly_Length, FastANI_output_list, warnings, alerts, Scaffold_Count, N50, L50, Longest_Contig, busco_metrics, \
             gc_metrics, assembly_ratio_metrics, QC_result, QC_reason, MLST_scheme_1, MLST_scheme_2, MLST_type_1, MLST_type_2, MLST_alleles_1, MLST_alleles_2, MLST_source_1, MLST_source_2, \
             data_location_L, parent_folder_L, Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L, \
-            Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L)
+            Scaffold_Count_L, N50_L, L50_L, Longest_Contig_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L, MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L)
+            # Use the same robust final-taxonomy fallback (FastANI -> Kraken2 weighted-asmbld ->
+            # Kraken2 trimmed reads) that Final_Taxa_ID uses later in the summary, instead of the
+            # raw FastANI-only call. Raw FastANI can come back empty/no-match for isolates poorly
+            # represented in the FastANI reference set (e.g. K. variicola), which was silently
+            # skipping the SISTR/ECTyper/Kleborate merges (and their K/O locus columns) below even
+            # though the isolate genuinely is that species.
+            robust_taxa = fill_taxa_id({
+                'Taxa_Source'            : assembly_ratio_metrics[2],
+                'FastANI_Organism'       : FastANI_output_list[3],
+                'Kraken_ID_WtAssembly_%' : Asmbld_kraken,
+                'Kraken_ID_Raw_Reads_%'  : Trim_kraken,
+                # ShigaPass hasn't run yet at this point in the loop (that's what
+                # create_shiga_df below is for), so if Taxa_Source is somehow
+                # already 'ShigaPass' fall back to the FastANI call rather than
+                # KeyError-ing on a column we don't have a real value for yet.
+                'ShigaPass_Organism'     : FastANI_output_list[3],
+            })
             if args.shigapass == True:
-                shiga_df = create_shiga_df(directory, sample_name, shiga_df, FastANI_output_list[3], directory2)
+                shiga_df = create_shiga_df(directory, sample_name, shiga_df, robust_taxa, directory2)
+                ectyper_df = create_ectyper_df(directory, sample_name, ectyper_df, robust_taxa, directory2)
+            sistr_df = create_sistr_df(directory, sample_name, sistr_df, robust_taxa, directory2)
+            kleborate_df = create_kleborate_df(directory, sample_name, kleborate_df, robust_taxa, directory2)
+            sccmec_df = create_sccmec_df(directory, sample_name, sccmec_df, robust_taxa, directory2)
             if args.centar == True:
                 centar_df = create_centar_combined_df(directory, sample_name, directory2)
                 centar_dfs.append(centar_df)
@@ -2003,11 +2071,15 @@ def main():
         phx_version = "BASE:"+str(args.phx_version)
 
     df = Create_df(phx_version, args.phoenix, data_location_L, parent_folder_L, Sample_Names, Q30_R1_per_L, Q30_R2_per_L, Total_Raw_Seq_bp_L, Total_Seq_reads_L, Paired_Trimmed_reads_L, Total_trim_Seq_reads_L, Trim_kraken_L, Asmbld_kraken_L, Coverage_L, Assembly_Length_L, Species_Support_L, fastani_organism_L, fastani_ID_L, fastani_coverage_L, warnings_L, alerts_L, \
-    Scaffold_Count_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L , MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L)
+    Scaffold_Count_L, N50_L, L50_L, Longest_Contig_L, busco_lineage_L, percent_busco_L, gc_L, assembly_ratio_L, assembly_stdev_L, tax_method_L, QC_result_L, QC_reason_L, MLST_scheme_1_L, MLST_scheme_2_L, MLST_type_1_L, MLST_type_2_L, MLST_alleles_1_L , MLST_alleles_2_L, MLST_source_1_L, MLST_source_2_L)
     if args.shigapass == True:
         df = double_check_taxa_id(shiga_df, df)
+        df = merge_ectyper_df(ectyper_df, df)
     else:
         df['Final_Taxa_ID'] = df.apply(fill_taxa_id, axis=1)
+    df = merge_sistr_df(sistr_df, df)
+    df = merge_kleborate_df(kleborate_df, df)
+    df = merge_sccmec_df(sccmec_df, df)
     if args.centar == True:
         try:
             full_centar_df = pd.concat(centar_dfs, ignore_index=True) # combine rows of c diff samples into one c diff df

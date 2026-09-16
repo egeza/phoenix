@@ -57,9 +57,9 @@ def get_fastani_org(row):
 def List_TSV(output_file, input_list, busco, updater, phx_version):
     with open(output_file, 'w') as f:
         if not busco: # if --busco is not passed
-            f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tLongest_Contig\tGC_%\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
+            f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tL50\tLongest_Contig\tGC_%\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tECTyper_O\tECTyper_H\tECTyper_Serotype\tECTyper_QC\tSISTR_Serovar\tSISTR_O\tSISTR_H1\tSISTR_H2\tSISTR_QC\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
         if busco:
-            f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tLongest_Contig\tGC_%\tBUSCO\tBUSCO_DB\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
+            f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tL50\tLongest_Contig\tGC_%\tBUSCO\tBUSCO_DB\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tECTyper_O\tECTyper_H\tECTyper_Serotype\tECTyper_QC\tSISTR_Serovar\tSISTR_O\tSISTR_H1\tSISTR_H2\tSISTR_QC\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
         try: #if there are numbers in the name then use that to sort
             print(f"Sorting input files by numeric values in their names")
             if updater == True:
@@ -99,6 +99,17 @@ def List_TSV(output_file, input_list, busco, updater, phx_version):
                     df.insert(df.columns.get_loc("Taxa_Source") + 2, "FastANI_%ID", fastani_id_col)
                     # Insert ShigaPass_Organism column
                     df.insert(df.columns.get_loc("Taxa_Source") + 3, "ShigaPass_Organism", "")
+                    # Insert ECTyper columns after ShigaPass_Organism
+                    shiga_idx = df.columns.get_loc("ShigaPass_Organism")
+                    df.insert(shiga_idx + 1, "ECTyper_O", "")
+                    df.insert(shiga_idx + 2, "ECTyper_H", "")
+                    df.insert(shiga_idx + 3, "ECTyper_Serotype", "")
+                    df.insert(shiga_idx + 4, "ECTyper_QC", "")
+                    df.insert(shiga_idx + 5, "SISTR_Serovar", "")
+                    df.insert(shiga_idx + 6, "SISTR_O", "")
+                    df.insert(shiga_idx + 7, "SISTR_H1", "")
+                    df.insert(shiga_idx + 8, "SISTR_H2", "")
+                    df.insert(shiga_idx + 9, "SISTR_QC", "")
                     # Insert Final_Taxa_ID column
                     df.insert(df.columns.get_loc("Taxa_Source") + 1, "Final_Taxa_ID", "")
                     # fill in Final_Taxa_ID based on Taxa_Source
@@ -116,20 +127,17 @@ def List_TSV(output_file, input_list, busco, updater, phx_version):
                         f.write('\t'.join(str(row[col]) if col in row and pd.notna(row[col]) else '' for col in headers) + '\n')
                     continue
                 else:
-                    df = pd.read_csv(file, sep="\t")
-                for line in f2:
-                    f.write(line.strip('\n') + '\n')
+                    # New format: copy data rows (header already consumed via next(f2))
+                    for line in f2:
+                        f.write(line.strip('\n') + '\n')
 
 def collect_files(all_samples):
-    summary_files = glob.glob('*.tsv')
-    files_to_remove = ['empty_summaryline.tsv', '*_centar_output.tsv', '*Phoenix_Summary.tsv']
-    summary_files = [file for file in summary_files
-                        if not any(fnmatch.fnmatch(file, pattern) for pattern in files_to_remove)]
+    # Only per-sample summary lines — avoid picking up other staged *.tsv files
+    summary_files = [f for f in glob.glob('*_summaryline.tsv') if os.path.basename(f) != 'empty_summaryline.tsv']
     if all_samples is True:
         old_summary_files = glob.glob('*/*/*_summaryline.tsv')
-        # Filter out items containing any of the substrings
-        filtered_list = [file for file in old_summary_files if not any(substring in file for substring in summary_files)]
-        summary_files = filtered_list + summary_files
+        old_basenames = {os.path.basename(f) for f in summary_files}
+        summary_files = [f for f in old_summary_files if os.path.basename(f) not in old_basenames] + summary_files
     return summary_files
 
 # Function to get the script version from YAML file

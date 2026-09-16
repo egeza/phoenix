@@ -21,7 +21,11 @@ process CREATE_SUMMARY_LINE {
         path(shigapass),
         val(old_software_version),
         path(abricate_vfdb),
-        path(abricate_pf)
+        path(abricate_pf),
+        path(ectyper),
+        path(sistr),
+        path(kleborate),
+        path(sccmec)
     val(extended_qc)
     val(phx_version)
 
@@ -55,6 +59,10 @@ process CREATE_SUMMARY_LINE {
     def shigapass_file = (shigapass && shigapass.toString() != "[]") ? "--shigapass ${shigapass instanceof List ? shigapass.join(' ') : shigapass}" : ""
     def abricate_vfdb_file = (abricate_vfdb && !(abricate_vfdb.toString() == "[]")) ? "--abricate_vfdb $abricate_vfdb" : ""
     def abricate_pf_file   = (abricate_pf && !(abricate_pf.toString() == "[]")) ? "--abricate_pf $abricate_pf" : ""
+    def ectyper_file       = (ectyper && !(ectyper.toString() == "[]")) ? "--ectyper $ectyper" : ""
+    def sistr_file         = (sistr && !(sistr.toString() == "[]")) ? "--sistr $sistr" : ""
+    def kleborate_file     = (kleborate && !(kleborate.toString() == "[]")) ? "--kleborate $kleborate" : ""
+    def sccmec_file        = (sccmec && !(sccmec.toString() == "[]")) ? "--sccmec $sccmec" : ""
 
     def container_version = "base_v2.2.0"
     def container = task.container.toString() - "quay.io/jvhagey/phoenix@"
@@ -77,6 +85,10 @@ process CREATE_SUMMARY_LINE {
         $shigapass_file \\
         $abricate_vfdb_file \\
         $abricate_pf_file \\
+        $ectyper_file \\
+        $sistr_file \\
+        $kleborate_file \\
+        $sccmec_file \\
         --phx_version $phx_version \\
         $old_software_arg \\
         -o ${meta.id}_summaryline.tsv \\

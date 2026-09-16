@@ -50,6 +50,12 @@
 * [Shigapass](https://github.com/imanyass/ShigaPass)  
   > Yassine I, Hansen EE, Lefèvre S, Ruckly C, Carle I, Lejay-Collin M, Fabre L, Rafei R, Pardos de la Gandara M, Daboussi F, Shahin A, Weill FX. ShigaPass: an in silico tool predicting Shigella serotypes from whole-genome sequencing assemblies. Microb Genom. 2023 Mar;9(3):mgen000961. https://doi.org/10.1099/mgen.0.000961  
 
+* [ECTyper](https://github.com/phac-nml/ecoli_serotyping)  
+  > Bessonov K, Laing C, Robertson J, Yong I, Ziebell K, Gannon VPJ, Nichani A, Arya G, Nash JHE, Christianson S. ECTyper: in silico Escherichia coli serotype and species prediction from raw and assembled whole-genome sequence data. Microb Genom. 2021 Dec;7(12):000728. https://doi.org/10.1099/mgen.0.000728. PubMed PMID: 34860150.
+
+* [SISTR](https://github.com/phac-nml/sistr_cmd)  
+  > Yoshida CE, Kruczkiewicz P, Laing CR, Lingohr EJ, Gannon VPJ, Nash JHE, Taboada EN. The Salmonella In Silico Typing Resource (SISTR): An Open Web-Accessible Tool for Rapidly Typing and Subtyping Draft Salmonella Genome Assemblies. PLoS One. 2016 Jan 22;11(1):e0147101. https://doi.org/10.1371/journal.pone.0147101. PubMed PMID: 26799638.
+
 * [QUAST](http://quast.sourceforge.net/)  
   > Mikheenko, A., Prjibelski, A., Saveliev, V., Antipov, D., & Gurevich, A. (2018). Versatile genome assembly evaluation with QUAST-LG. Bioinformatics, 34(13), i142–i150. https://doi.org/10.1093/bioinformatics/bty266  
 

@@ -22,9 +22,15 @@ workflow SPADES_WF {
 
     main:
         ch_versions = Channel.empty() // Used to collect the software versions
-        outdir_path = Channel.fromPath(params.outdir, relative: true) // Allow relative paths for krakendb argument
 
         // Combining paired end reads and unpaired reads that pass QC filters, both get passed to Spades
+        // NOTE: this used to also .combine() in Channel.fromPath(params.outdir) (as "full_outdir") and
+        // .join() the CORRUPTION_CHECK fairy file (as "outcome_to_edit"), but neither was ever actually
+        // used inside the SPADES process script - they were just staged and ignored. Worse, binding
+        // params.outdir (the pipeline's own live results directory, which every other process keeps
+        // writing into via publishDir as the run progresses) as a task input meant its staged content
+        // hash changed on every resume, invalidating -resume caching for every sample's SPAdes task at
+        // once. Removed both - see modules/local/spades.nf for the matching input signature change.
         passing_reads_ch = paired_reads.map{ meta, reads          -> [[id:meta.id],reads]}
         .join(single_reads.map{              meta, reads          -> [[id:meta.id],reads]},          by: [0])
         .join(k2_bh_summary.map{             meta, ksummary       -> [[id:meta.id],ksummary]},       by: [0])
@@ -32,10 +38,6 @@ workflow SPADES_WF {
         .join(fastp_total_qc.map{            meta, fastp_total_qc -> [[id:meta.id],fastp_total_qc]}, by: [0])
         .join(report.map{                    meta, report         -> [[id:meta.id],report]},         by: [0])
         .join(krona_html.map{                meta, krona_html     -> [[id:meta.id],krona_html]},     by: [0])
-        .join(outcome_to_edit.map{           meta, outcome        -> [[id:meta.id],outcome]},        by: [0]) // Join with the fairy file to get the outcome to edit
-
-        // Add in full path to outdir into the channel so each sample has a the path to go with it. If you don't do this then only one sample goes through pipeline
-        passing_reads_ch = passing_reads_ch.combine(outdir_path)
 
         // Assemblying into scaffolds by passing filtered paired in reads and unpaired reads
         SPADES (
@@ -107,7 +109,7 @@ workflow SPADES_WF {
             .join(DETERMINE_TAXA_ID.out.taxonomy.map{                                  meta, taxonomy        -> [[id:meta.id],taxonomy]},       by: [0])
             .join(SPADES.out.spades_outcome.splitCsv(strip:true).map{meta, spades_outcome -> [[id:meta.id], spades_outcome]}, by: [0])
                     .filter{meta, pipeline_stats, fastp_total_qc, ksummary, taxonomy, spades_outcome -> "${spades_outcome[0]}" == "run_failure" || "${spades_outcome[1]}" == "no_scaffolds" || "${spades_outcome[2]}" == "no_contigs"}
-                    .map{ meta, pipeline_stats, fastp_total_qc, ksummary, taxonomy, spades_outcome -> [meta, fastp_total_qc, [], [], [], [], [], [], pipeline_stats, taxonomy, ksummary, [], [], [], [], [], [], []] }
+                    .map{ meta, pipeline_stats, fastp_total_qc, ksummary, taxonomy, spades_outcome -> [meta, fastp_total_qc, [], [], [], [], [], [], pipeline_stats, taxonomy, ksummary, [], [], [], [], [], [], [], [], []] }
 
         // Create one line summary for case when spades fails to create scaffolds
         CREATE_SUMMARY_LINE (

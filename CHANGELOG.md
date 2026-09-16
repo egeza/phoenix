@@ -10,9 +10,12 @@ Custom enhancements added to [egeza/phoenix](https://github.com/egeza/phoenix) o
 
 **New Features:**
 
+- **QUAST N50, L50 and Longest Contig in summary**: columns `N50`, `L50`, and `Longest_Contig` added to `Phoenix_Summary.tsv` and GRiPHin Excel/TSV output.
+- **SISTR Salmonella serovar typing**: samples with genus *Salmonella* are typed with SISTR. New summary/GRiPHin columns: `SISTR_Serovar`, `SISTR_O`, `SISTR_H1`, `SISTR_H2`, `SISTR_QC`. Wired into the same modes as ECTyper.
+- **sccmec SCCmec cassette typing**: all samples with genus *Staphylococcus* (S. aureus, S. pseudintermedius, S. epidermidis, etc.) are typed with [`sccmec`](https://github.com/rpetit3/sccmec) (rpetit3; a bioconda/biocontainers-packaged stand-in for the web-only CGE `SCCmecFinder`, matching the container pattern already used for ECTyper/SISTR/Kleborate). New summary/GRiPHin columns: `SCCmec_Type`, `SCCmec_Subtype`, `SCCmec_mecA`, `SCCmec_Coverage`. Wired into PHOENIX, CDC_PHOENIX, SCAFFOLDS, CDC_SCAFFOLDS, CLIA (and therefore MIXED / CDC_MIXED / SRA modes that call those workflows). Container digest-pinned (`quay.io/biocontainers/sccmec@sha256:6b8f6b25bd12...`, tag `1.2.0--hdfd78af_0`).
+- **ECTyper E. coli serotyping**: after ShigaPass taxa correction, samples with genus *Escherichia* are typed with ECTyper. New summary/GRiPHin columns: `ECTyper_O`, `ECTyper_H`, `ECTyper_Serotype`, `ECTyper_QC`. Wired into PHOENIX, CDC_PHOENIX, SCAFFOLDS, CDC_SCAFFOLDS, CLIA, UPDATE_PHOENIX (and therefore MIXED / CDC_MIXED / SRA modes that call those workflows).
 - **MIXED mode** (`--mode MIXED` / `--mode CDC_MIXED`): run local reads and NCBI SRA reads in a single pipeline run, producing one unified GRiPHin summary. See [docs/MIXED_MODE_USAGE.md](docs/MIXED_MODE_USAGE.md).
 - **DRR accession support**: `--input_sra` now accepts SRR (NCBI), ERR (ENA) and DRR (DDBJ) accessions in SRA, CDC_SRA, MIXED and CDC_MIXED modes.
-- **QUAST N50 and Longest Contig in summary**: two new columns (`N50`, `Longest_Contig`) added to `Phoenix_Summary.tsv` and GRiPHin Excel/TSV output.
 - **Abricate virulence genes for all samples**: Abricate is run on every sample — using the `ecoli_vf` database for *Escherichia* spp. and the `vfdb` database for all other organisms. Results appear as `Virulence_Genes` in GRiPHin.
 - **Abricate PlasmidFinder for all samples**: Abricate is run with the `plasmidfinder` database on every sample. Results appear as `Plasmid_Abricate` in GRiPHin, complementing GAMMA-based replicon detection.
 
@@ -21,9 +24,14 @@ Custom enhancements added to [egeza/phoenix](https://github.com/egeza/phoenix) o
 - `main.nf` — MIXED/CDC_MIXED workflows; DRR validation in SRA/CDC_SRA modes
 - `modules/local/merge_samplesheets.nf` — new module to merge local + SRA samplesheets
 - `modules/local/abricate_summary.nf` — new module for `abricate --summary`
+- `modules/local/sccmec.nf` — new module wrapping `sccmec` for SCCmec cassette typing
 - `workflows/phoenix.nf` — Abricate VFDB/ecoli_vf (all samples) and PlasmidFinder calls
-- `bin/Phoenix_summary_line.py` — N50 and Longest_Contig added to summary line
-- `bin/GRiPHin.py` — `Parse_Abricate()` function; `Virulence_Genes` and `Plasmid_Abricate` columns
+- `workflows/{phoenix,cdc_phoenix,scaffolds,cdc_scaffolds,clia}.nf` — SCCMEC wired in the same way as KLEBORATE (taxonomy filter on genus *Staphylococcus*, `ch_versions`, `griphin_inputs_ch`, `line_summary_ch`)
+- `conf/modules.config` — `withName: SCCMEC` publishDir block
+- `modules/local/phoenix_summary_line.nf` — new `sccmec` input/`--sccmec` arg passthrough
+- `bin/Phoenix_summary_line.py` — N50 and Longest_Contig added to summary line; `Get_SCCmec()` and `--sccmec` arg for SCCmec typing columns
+- `bin/GRiPHin.py` — `Parse_Abricate()` function; `Virulence_Genes` and `Plasmid_Abricate` columns; wired in `create_sccmec_df`/`merge_sccmec_df`
+- `bin/species_specific_griphin.py` — `create_sccmec_df()`/`merge_sccmec_df()` functions
 - `docs/CUSTOM_FEATURES.md` — full documentation of all custom features
 - `docs/MIXED_MODE_USAGE.md` — MIXED mode usage guide
 

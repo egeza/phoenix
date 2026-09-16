@@ -5,14 +5,13 @@ import numpy as np
 import re
 import os
 
-def try_paths(path1, path2):
-    """Function to try the first path, then fall back to second path if file doesn't exist"""
-    if os.path.exists(path1):
-        return path1
-    elif os.path.exists(path2):
-        return path2
-    else:
-        return path1  # Return the first path even if it doesn't exist, for consistent error handling
+def try_paths(*paths):
+    """Return the first existing path; if none exist, return the first candidate for error reporting."""
+    candidates = [p for p in paths if p]
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return candidates[0] if candidates else ""
 
 ##################################  Centar functions   #########################################
 def transform_value(value):
@@ -176,6 +175,250 @@ def create_shiga_df(directory1, sample_name, shiga_df, taxa, directory2):
         new_row = pd.DataFrame({"WGS_ID": [sample_name], "ShigaPass_Organism": [""]})
         shiga_df = pd.concat([shiga_df, new_row], ignore_index=True)
     return shiga_df
+
+######################################## ECTyper functions ##############################################
+def create_ectyper_df(directory1, sample_name, ectyper_df, taxa, directory2):
+    '''If ECTyper was run for Escherichia, pull O/H/Serotype/QC into the dataframe.'''
+    import csv
+    directory1 = directory1.rstrip('/')
+    directory2 = directory2.rstrip('/')
+    row_data = {
+        "WGS_ID": sample_name,
+        "ECTyper_O": "",
+        "ECTyper_H": "",
+        "ECTyper_Serotype": "",
+        "ECTyper_QC": "",
+    }
+    if "Escherichia" in str(taxa):
+        # directory1 = staged GRiPHin/<sample>/; directory2 is usually outdir/<sample>
+        # also try outdir/<sample>/<sample>/... for samplesheet layouts where directory2 is the project root
+        ectyper_summary = try_paths(
+            directory1 + "/" + sample_name + ".ectyper.tsv",
+            directory2 + "/ectyper/" + sample_name + ".ectyper.tsv",
+            directory2 + "/" + sample_name + "/ectyper/" + sample_name + ".ectyper.tsv",
+        )
+        try:
+            with open(ectyper_summary, newline='') as ectyper_file:
+                reader = csv.DictReader(ectyper_file, delimiter='\t')
+                row = next(reader, None)
+                if row:
+                    row_data["ECTyper_O"] = row.get('O-type') or row.get('O_type') or ''
+                    row_data["ECTyper_H"] = row.get('H-type') or row.get('H_type') or ''
+                    row_data["ECTyper_Serotype"] = row.get('Serotype') or ''
+                    row_data["ECTyper_QC"] = row.get('QC') or ''
+        except FileNotFoundError:
+            print("Warning: ECTyper file for " + sample_name + " not found")
+    ectyper_df = pd.concat([ectyper_df, pd.DataFrame([row_data])], ignore_index=True)
+    return ectyper_df
+
+def merge_ectyper_df(ectyper_df, phx_df):
+    '''Merge ECTyper columns into the GRiPHin dataframe after ShigaPass_Organism when present.'''
+    if ectyper_df is None or ectyper_df.empty:
+        return phx_df
+    # Drop empty placeholder columns so merge does not create _x/_y suffixes
+    new_cols = ['ECTyper_O', 'ECTyper_H', 'ECTyper_Serotype', 'ECTyper_QC']
+    phx_df = phx_df.drop(columns=[c for c in new_cols if c in phx_df.columns], errors='ignore')
+    merged_df = pd.merge(phx_df, ectyper_df, on='WGS_ID', how='left')
+    if 'ShigaPass_Organism' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("ShigaPass_Organism") + 1
+    elif 'FastANI_Organism' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("FastANI_Organism")
+    else:
+        return merged_df
+    columns = list(merged_df.columns)
+    columns_reordered = (
+        columns[:insert_position] +
+        [c for c in new_cols if c in columns] +
+        [col for col in columns if col not in new_cols and col not in columns[:insert_position]]
+    )
+    return merged_df[columns_reordered]
+
+######################################## SISTR functions ##############################################
+def create_sistr_df(directory1, sample_name, sistr_df, taxa, directory2):
+    '''If SISTR was run for Salmonella, pull serovar/O/H1/H2/QC into the dataframe.'''
+    import csv
+    directory1 = directory1.rstrip('/')
+    directory2 = directory2.rstrip('/')
+    row_data = {
+        "WGS_ID": sample_name,
+        "SISTR_Serovar": "",
+        "SISTR_O": "",
+        "SISTR_H1": "",
+        "SISTR_H2": "",
+        "SISTR_QC": "",
+    }
+    if "Salmonella" in str(taxa):
+        sistr_summary = try_paths(
+            directory1 + "/" + sample_name + ".sistr.csv",
+            directory2 + "/sistr/" + sample_name + ".sistr.csv",
+            directory2 + "/" + sample_name + "/sistr/" + sample_name + ".sistr.csv",
+        )
+        try:
+            with open(sistr_summary, newline='') as sistr_file:
+                reader = csv.DictReader(sistr_file)
+                row = next(reader, None)
+                if row:
+                    row_data["SISTR_Serovar"] = row.get('serovar', '') or ''
+                    row_data["SISTR_O"] = row.get('o_antigen', '') or ''
+                    row_data["SISTR_H1"] = row.get('h1', '') or ''
+                    row_data["SISTR_H2"] = row.get('h2', '') or ''
+                    row_data["SISTR_QC"] = row.get('qc_status', '') or ''
+        except FileNotFoundError:
+            print("Warning: SISTR file for " + sample_name + " not found")
+    sistr_df = pd.concat([sistr_df, pd.DataFrame([row_data])], ignore_index=True)
+    return sistr_df
+
+def merge_sistr_df(sistr_df, phx_df):
+    '''Merge SISTR columns into the GRiPHin dataframe after ECTyper columns when present.'''
+    if sistr_df is None or sistr_df.empty:
+        return phx_df
+    new_cols = ['SISTR_Serovar', 'SISTR_O', 'SISTR_H1', 'SISTR_H2', 'SISTR_QC']
+    phx_df = phx_df.drop(columns=[c for c in new_cols if c in phx_df.columns], errors='ignore')
+    merged_df = pd.merge(phx_df, sistr_df, on='WGS_ID', how='left')
+    if 'ECTyper_QC' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("ECTyper_QC") + 1
+    elif 'ShigaPass_Organism' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("ShigaPass_Organism") + 1
+    elif 'FastANI_Organism' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("FastANI_Organism")
+    else:
+        return merged_df
+    columns = list(merged_df.columns)
+    columns_reordered = (
+        columns[:insert_position] +
+        [c for c in new_cols if c in columns] +
+        [col for col in columns if col not in new_cols and col not in columns[:insert_position]]
+    )
+    return merged_df[columns_reordered]
+
+######################################## Kleborate functions ##############################################
+def create_kleborate_df(directory1, sample_name, kleborate_df, taxa, directory2):
+    '''If Kleborate was run for Klebsiella, pull species/ST/virulence & resistance scores/K & O loci into the dataframe.'''
+    import csv
+    directory1 = directory1.rstrip('/')
+    directory2 = directory2.rstrip('/')
+    row_data = {
+        "WGS_ID": sample_name,
+        "Kleborate_Species": "",
+        "Kleborate_ST": "",
+        "Kleborate_Virulence_Score": "",
+        "Kleborate_Resistance_Score": "",
+        "Kleborate_K_Locus": "",
+        "Kleborate_K_Type": "",
+        "Kleborate_O_Locus": "",
+        "Kleborate_O_Type": "",
+    }
+    if "Klebsiella" in str(taxa):
+        # directory1 = staged GRiPHin/<sample>/; directory2 is usually outdir/<sample>
+        # also try outdir/<sample>/<sample>/... for samplesheet layouts where directory2 is the project root
+        kleborate_summary = try_paths(
+            directory1 + "/" + sample_name + ".kleborate.tsv",
+            directory2 + "/kleborate/" + sample_name + ".kleborate.tsv",
+            directory2 + "/" + sample_name + "/kleborate/" + sample_name + ".kleborate.tsv",
+        )
+        try:
+            with open(kleborate_summary, newline='') as kleborate_file:
+                reader = csv.DictReader(kleborate_file, delimiter='\t')
+                row = next(reader, None)
+                if row:
+                    row_data["Kleborate_Species"] = row.get('species') or ''
+                    row_data["Kleborate_ST"] = row.get('ST') or ''
+                    row_data["Kleborate_Virulence_Score"] = row.get('virulence_score') or ''
+                    row_data["Kleborate_Resistance_Score"] = row.get('resistance_score') or ''
+                    row_data["Kleborate_K_Locus"] = row.get('K_locus') or ''
+                    row_data["Kleborate_K_Type"] = row.get('K_type') or ''
+                    row_data["Kleborate_O_Locus"] = row.get('O_locus') or ''
+                    row_data["Kleborate_O_Type"] = row.get('O_type') or ''
+        except FileNotFoundError:
+            print("Warning: Kleborate file for " + sample_name + " not found")
+    kleborate_df = pd.concat([kleborate_df, pd.DataFrame([row_data])], ignore_index=True)
+    return kleborate_df
+
+def merge_kleborate_df(kleborate_df, phx_df):
+    '''Merge Kleborate columns into the GRiPHin dataframe after SISTR/ECTyper/ShigaPass columns when present.'''
+    if kleborate_df is None or kleborate_df.empty:
+        return phx_df
+    new_cols = ['Kleborate_Species', 'Kleborate_ST', 'Kleborate_Virulence_Score', 'Kleborate_Resistance_Score',
+                'Kleborate_K_Locus', 'Kleborate_K_Type', 'Kleborate_O_Locus', 'Kleborate_O_Type']
+    phx_df = phx_df.drop(columns=[c for c in new_cols if c in phx_df.columns], errors='ignore')
+    merged_df = pd.merge(phx_df, kleborate_df, on='WGS_ID', how='left')
+    if 'SISTR_QC' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("SISTR_QC") + 1
+    elif 'ECTyper_QC' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("ECTyper_QC") + 1
+    elif 'ShigaPass_Organism' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("ShigaPass_Organism") + 1
+    elif 'FastANI_Organism' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("FastANI_Organism")
+    else:
+        return merged_df
+    columns = list(merged_df.columns)
+    columns_reordered = (
+        columns[:insert_position] +
+        [c for c in new_cols if c in columns] +
+        [col for col in columns if col not in new_cols and col not in columns[:insert_position]]
+    )
+    return merged_df[columns_reordered]
+
+######################################## SCCmec functions ##############################################
+def create_sccmec_df(directory1, sample_name, sccmec_df, taxa, directory2):
+    '''If sccmec was run for a Staphylococcus sample, pull SCCmec type/subtype/mecA/coverage into the dataframe.'''
+    import csv
+    directory1 = directory1.rstrip('/')
+    directory2 = directory2.rstrip('/')
+    row_data = {
+        "WGS_ID": sample_name,
+        "SCCmec_Type": "",
+        "SCCmec_Subtype": "",
+        "SCCmec_mecA": "",
+        "SCCmec_Coverage": "",
+    }
+    if "Staphylococcus" in str(taxa):
+        sccmec_summary = try_paths(
+            directory1 + "/" + sample_name + ".sccmec.tsv",
+            directory2 + "/sccmec/" + sample_name + ".sccmec.tsv",
+            directory2 + "/" + sample_name + "/sccmec/" + sample_name + ".sccmec.tsv",
+        )
+        try:
+            with open(sccmec_summary, newline='') as sccmec_file:
+                reader = csv.DictReader(sccmec_file, delimiter='\t')
+                row = next(reader, None)
+                if row:
+                    row_data["SCCmec_Type"] = row.get('type') or ''
+                    row_data["SCCmec_Subtype"] = row.get('subtype') or ''
+                    row_data["SCCmec_mecA"] = row.get('mecA') or ''
+                    row_data["SCCmec_Coverage"] = row.get('coverage') or ''
+        except FileNotFoundError:
+            print("Warning: sccmec file for " + sample_name + " not found")
+    sccmec_df = pd.concat([sccmec_df, pd.DataFrame([row_data])], ignore_index=True)
+    return sccmec_df
+
+def merge_sccmec_df(sccmec_df, phx_df):
+    '''Merge SCCmec columns into the GRiPHin dataframe after Kleborate/SISTR/ECTyper/ShigaPass columns when present.'''
+    if sccmec_df is None or sccmec_df.empty:
+        return phx_df
+    new_cols = ['SCCmec_Type', 'SCCmec_Subtype', 'SCCmec_mecA', 'SCCmec_Coverage']
+    phx_df = phx_df.drop(columns=[c for c in new_cols if c in phx_df.columns], errors='ignore')
+    merged_df = pd.merge(phx_df, sccmec_df, on='WGS_ID', how='left')
+    if 'Kleborate_O_Type' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("Kleborate_O_Type") + 1
+    elif 'SISTR_QC' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("SISTR_QC") + 1
+    elif 'ECTyper_QC' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("ECTyper_QC") + 1
+    elif 'ShigaPass_Organism' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("ShigaPass_Organism") + 1
+    elif 'FastANI_Organism' in merged_df.columns:
+        insert_position = merged_df.columns.get_loc("FastANI_Organism")
+    else:
+        return merged_df
+    columns = list(merged_df.columns)
+    columns_reordered = (
+        columns[:insert_position] +
+        [c for c in new_cols if c in columns] +
+        [col for col in columns if col not in new_cols and col not in columns[:insert_position]]
+    )
+    return merged_df[columns_reordered]
 
 def double_check_taxa_id(shiga_df, phx_df):
     # Merge the DataFrames on 'WGS_ID'

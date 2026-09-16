@@ -14,7 +14,7 @@ import argparse
 ## Written by Rich Stanton (njr5@cdc.gov) and Jill Hagey (qpk9@cdc.gov)
 
 # Function to get the script version
-__version__ = "2.0.1"
+__version__ = "2.1.0"
 
 def parseArgs(args=None):
     parser = argparse.ArgumentParser(description='Script to generate a PhoeNix summary line')
@@ -28,6 +28,10 @@ def parseArgs(args=None):
     parser.add_argument('-a', '--ar', required=False, help='AR GAMMA file')
     parser.add_argument('-p', '--pf', required=False, help='PF GAMMA file')
     parser.add_argument('--shigapass', required=False, default="", help='ShigaPass file')
+    parser.add_argument('--ectyper', required=False, default="", help='ECTyper output TSV')
+    parser.add_argument('--sistr', required=False, default="", help='SISTR output CSV')
+    parser.add_argument('--kleborate', required=False, default="", help='Kleborate output TSV')
+    parser.add_argument('--sccmec', required=False, default="", help='sccmec (SCCmec cassette typing) output TSV')
     parser.add_argument('-v', '--vir', required=False, help='hypervirulence GAMMA file')
     parser.add_argument('-f', '--fastani', dest="fastani", required=False, default="", help='Fastani file or empty placeholder.')
     parser.add_argument('-k', '--kraken_trim', dest="trimd_kraken", required=False, help='trimd_summary.txt from kraken2')
@@ -106,14 +110,24 @@ def Genome_Size(input_quast):
 
 def N50_Length(input_quast):
     N50 = '0'
-    f = open(input_quast, 'r')
-    String1 = f.readline()
-    while String1 != '':
-        if ('N50' in String1):
-            N50 = String1.split()[-1]
-            break
-        String1 = f.readline()
+    with open(input_quast, 'r') as f:
+        for line in f:
+            # Match exact QUAST metric name (avoid NG50)
+            if line.split('\t')[0].strip() == 'N50':
+                N50 = line.strip().split('\t')[-1]
+                break
     return N50
+
+def L50_Count(input_quast):
+    """Get L50 (number of contigs that make up N50) from QUAST report."""
+    L50 = '0'
+    with open(input_quast, 'r') as f:
+        for line in f:
+            # Match exact QUAST metric name (avoid LG50)
+            if line.split('\t')[0].strip() == 'L50':
+                L50 = line.strip().split('\t')[-1]
+                break
+    return L50
 
 def Longest_Contig(input_quast):
     """Get the longest contig length from QUAST report."""
@@ -121,7 +135,7 @@ def Longest_Contig(input_quast):
     with open(input_quast, 'r') as f:
         for line in f:
             if 'Largest contig' in line:
-                Longest = line.split()[-1]
+                Longest = line.strip().split('\t')[-1]
                 break
     return Longest
 
@@ -346,6 +360,90 @@ def Get_Taxa_Source(taxa_file, fastani, shigapass):
         shigapass_organism = ""
     return final_taxa, taxa_source, fastani_percent_match, fastani_organism, fastani_coverage, shigapass_organism
 
+def Get_ECTyper(ectyper_file):
+    """Parse ECTyper output.tsv for O, H, Serotype, and QC."""
+    ectyper_o = ""
+    ectyper_h = ""
+    ectyper_serotype = ""
+    ectyper_qc = ""
+    if ectyper_file and ectyper_file not in ("", "[]", None):
+        with open(ectyper_file, 'r') as f:
+            header = f.readline().strip().split('\t')
+            data = f.readline().strip().split('\t')
+            if data and len(data) >= len(header):
+                row = dict(zip(header, data))
+                ectyper_o = row.get('O-type', row.get('O_type', ''))
+                ectyper_h = row.get('H-type', row.get('H_type', ''))
+                ectyper_serotype = row.get('Serotype', '')
+                ectyper_qc = row.get('QC', '')
+    return ectyper_o, ectyper_h, ectyper_serotype, ectyper_qc
+
+def Get_SISTR(sistr_file):
+    """Parse SISTR CSV for serovar, O, H1, H2, and QC status."""
+    import csv
+    sistr_serovar = ""
+    sistr_o = ""
+    sistr_h1 = ""
+    sistr_h2 = ""
+    sistr_qc = ""
+    if sistr_file and sistr_file not in ("", "[]", None):
+        with open(sistr_file, 'r', newline='') as f:
+            reader = csv.DictReader(f)
+            row = next(reader, None)
+            if row:
+                sistr_serovar = row.get('serovar', '') or ''
+                sistr_o = row.get('o_antigen', '') or ''
+                sistr_h1 = row.get('h1', '') or ''
+                sistr_h2 = row.get('h2', '') or ''
+                sistr_qc = row.get('qc_status', '') or ''
+    return sistr_serovar, sistr_o, sistr_h1, sistr_h2, sistr_qc
+
+def Get_Kleborate(kleborate_file):
+    """Parse Kleborate output TSV (--trim_headers) for species, ST, virulence/resistance scores, and K/O loci."""
+    kleborate_species = ""
+    kleborate_st = ""
+    kleborate_virulence_score = ""
+    kleborate_resistance_score = ""
+    kleborate_k_locus = ""
+    kleborate_k_type = ""
+    kleborate_o_locus = ""
+    kleborate_o_type = ""
+    if kleborate_file and kleborate_file not in ("", "[]", None):
+        with open(kleborate_file, 'r') as f:
+            header = f.readline().strip().split('\t')
+            data = f.readline().strip().split('\t')
+            if data and len(data) >= len(header):
+                row = dict(zip(header, data))
+                kleborate_species = row.get('species', '')
+                kleborate_st = row.get('ST', '')
+                kleborate_virulence_score = row.get('virulence_score', '')
+                kleborate_resistance_score = row.get('resistance_score', '')
+                kleborate_k_locus = row.get('K_locus', '')
+                kleborate_k_type = row.get('K_type', '')
+                kleborate_o_locus = row.get('O_locus', '')
+                kleborate_o_type = row.get('O_type', '')
+    return kleborate_species, kleborate_st, kleborate_virulence_score, kleborate_resistance_score, kleborate_k_locus, kleborate_k_type, kleborate_o_locus, kleborate_o_type
+
+def Get_SCCmec(sccmec_file):
+    """Parse sccmec (rpetit3) output TSV for SCCmec type/subtype, mecA presence, and cassette coverage."""
+    sccmec_type = ""
+    sccmec_subtype = ""
+    sccmec_meca = ""
+    sccmec_coverage = ""
+    sccmec_comment = ""
+    if sccmec_file and sccmec_file not in ("", "[]", None):
+        with open(sccmec_file, 'r') as f:
+            header = f.readline().strip().split('\t')
+            data = f.readline().strip().split('\t')
+            if data and len(data) >= len(header):
+                row = dict(zip(header, data))
+                sccmec_type = row.get('type', '')
+                sccmec_subtype = row.get('subtype', '')
+                sccmec_meca = row.get('mecA', '')
+                sccmec_coverage = row.get('coverage', '')
+                sccmec_comment = (row.get('comment', '') or '').replace('\t', ' ')
+    return sccmec_type, sccmec_subtype, sccmec_meca, sccmec_coverage, sccmec_comment
+
 def Get_Mutations(amr_file):
     point_mutations_list = []
     with open(amr_file, 'r') as f:
@@ -392,7 +490,7 @@ def Get_BUSCO_Gene_Count(stats):
     busco_file = True
     return busco_line, lineage, busco_file
 
-def Isolate_Line(Taxa, fastani, ID, trimmed_counts, ratio_file, MLST_file, quast_file, gamma_ar, gamma_hv, stats, trimd_kraken, wtasmbld_kraken, amr_file, pf_file, extended_qc, shigapass, phx_version, old_phoenix_version, abricate_vfdb=None, abricate_pf=None):
+def Isolate_Line(Taxa, fastani, ID, trimmed_counts, ratio_file, MLST_file, quast_file, gamma_ar, gamma_hv, stats, trimd_kraken, wtasmbld_kraken, amr_file, pf_file, extended_qc, shigapass, phx_version, old_phoenix_version, abricate_vfdb=None, abricate_pf=None, ectyper=None, sistr=None, kleborate=None, sccmec=None):
     try:
         plasmid_marker_list = Get_Plasmids(pf_file)
     except:
@@ -410,6 +508,40 @@ def Isolate_Line(Taxa, fastani, ID, trimmed_counts, ratio_file, MLST_file, quast
         fastani_percent_match = 'Unknown'
         fastani_organism = 'Unknown'
         fastani_coverage = "Unknown"
+    try:
+        ectyper_o, ectyper_h, ectyper_serotype, ectyper_qc = Get_ECTyper(ectyper)
+    except:
+        ectyper_o = ''
+        ectyper_h = ''
+        ectyper_serotype = ''
+        ectyper_qc = ''
+    try:
+        sistr_serovar, sistr_o, sistr_h1, sistr_h2, sistr_qc = Get_SISTR(sistr)
+    except:
+        sistr_serovar = ''
+        sistr_o = ''
+        sistr_h1 = ''
+        sistr_h2 = ''
+        sistr_qc = ''
+    try:
+        kleborate_species, kleborate_st, kleborate_virulence_score, kleborate_resistance_score, kleborate_k_locus, kleborate_k_type, kleborate_o_locus, kleborate_o_type = Get_Kleborate(kleborate)
+    except:
+        kleborate_species = ''
+        kleborate_st = ''
+        kleborate_virulence_score = ''
+        kleborate_resistance_score = ''
+        kleborate_k_locus = ''
+        kleborate_k_type = ''
+        kleborate_o_locus = ''
+        kleborate_o_type = ''
+    try:
+        sccmec_type, sccmec_subtype, sccmec_meca, sccmec_coverage, sccmec_comment = Get_SCCmec(sccmec)
+    except:
+        sccmec_type = ''
+        sccmec_subtype = ''
+        sccmec_meca = ''
+        sccmec_coverage = ''
+        sccmec_comment = ''
     try:
         Coverage = Trim_Coverage(trimmed_counts, ratio_file)
     except:
@@ -430,6 +562,10 @@ def Isolate_Line(Taxa, fastani, ID, trimmed_counts, ratio_file, MLST_file, quast
         N50 = N50_Length(quast_file)
     except:
         N50 = 'Unknown'
+    try:
+        L50 = L50_Count(quast_file)
+    except:
+        L50 = 'Unknown'
     try:
         Longest = Longest_Contig(quast_file)
     except:
@@ -529,26 +665,26 @@ def Isolate_Line(Taxa, fastani, ID, trimmed_counts, ratio_file, MLST_file, quast
         phx_version = "BASE: "+str(old_phoenix_version) + "; " + "UPDATED: "+str(phx_version)
     if busco_file == None and extended_qc == False:
         print(shigapass_organism)
-        Line = ID  + '\t' + phx_version + '\t' + QC_Outcome + '\t' + warning_count + '\t'  + Coverage + '\t' + Genome_Length + '\t' + Ratio + '\t' + Contigs + '\t' + N50 + '\t' + Longest + '\t' + GC + '\t' + final_taxa + '\t' + taxa_source + '\t' + fastani_organism + '\t' + fastani_percent_match + '\t' + fastani_coverage + '\t' + shigapass_organism + '\t' + read_match + '\t' + scaffold_match + '\t' + MLST_scheme_1 + '\t' + MLST_type_1 + '\t' + MLST_scheme_2 + '\t' + MLST_type_2 + '\t' + Bla + '\t' + Non_Bla + '\t' + point_mutations_list + '\t' + HV + '\t' + plasmid_marker_list + '\t' + Virulence_Genes + '\t' + Plasmid_Abricate + '\t' + Reason
+        Line = ID  + '\t' + phx_version + '\t' + QC_Outcome + '\t' + warning_count + '\t'  + Coverage + '\t' + Genome_Length + '\t' + Ratio + '\t' + Contigs + '\t' + N50 + '\t' + L50 + '\t' + Longest + '\t' + GC + '\t' + final_taxa + '\t' + taxa_source + '\t' + fastani_organism + '\t' + fastani_percent_match + '\t' + fastani_coverage + '\t' + shigapass_organism + '\t' + ectyper_o + '\t' + ectyper_h + '\t' + ectyper_serotype + '\t' + ectyper_qc + '\t' + sistr_serovar + '\t' + sistr_o + '\t' + sistr_h1 + '\t' + sistr_h2 + '\t' + sistr_qc + '\t' + kleborate_species + '\t' + kleborate_st + '\t' + kleborate_virulence_score + '\t' + kleborate_resistance_score + '\t' + kleborate_k_locus + '\t' + kleborate_k_type + '\t' + kleborate_o_locus + '\t' + kleborate_o_type + '\t' + sccmec_type + '\t' + sccmec_subtype + '\t' + sccmec_meca + '\t' + sccmec_coverage + '\t' + read_match + '\t' + scaffold_match + '\t' + MLST_scheme_1 + '\t' + MLST_type_1 + '\t' + MLST_scheme_2 + '\t' + MLST_type_2 + '\t' + Bla + '\t' + Non_Bla + '\t' + point_mutations_list + '\t' + HV + '\t' + plasmid_marker_list + '\t' + Virulence_Genes + '\t' + Plasmid_Abricate + '\t' + Reason
         busco = False
     elif busco_file is not None or extended_qc == True:
-        Line = ID + '\t' + phx_version + '\t' + QC_Outcome + '\t' + warning_count + '\t'  + Coverage + '\t' + Genome_Length + '\t' + Ratio + '\t' + Contigs + '\t' + N50 + '\t' + Longest + '\t' + GC + '\t' + busco_line + '\t' + lineage + '\t' + final_taxa + '\t' + taxa_source + '\t' + fastani_organism + '\t' + fastani_percent_match + '\t' + fastani_coverage + '\t' + shigapass_organism + '\t' + read_match + '\t' + scaffold_match + '\t' + MLST_scheme_1 + '\t' + MLST_type_1 + '\t' + MLST_scheme_2 + '\t' + MLST_type_2 + '\t' + Bla + '\t' + Non_Bla + '\t' + point_mutations_list + '\t' + HV + '\t' + plasmid_marker_list + '\t' + Virulence_Genes + '\t' + Plasmid_Abricate + '\t' + Reason
+        Line = ID + '\t' + phx_version + '\t' + QC_Outcome + '\t' + warning_count + '\t'  + Coverage + '\t' + Genome_Length + '\t' + Ratio + '\t' + Contigs + '\t' + N50 + '\t' + L50 + '\t' + Longest + '\t' + GC + '\t' + busco_line + '\t' + lineage + '\t' + final_taxa + '\t' + taxa_source + '\t' + fastani_organism + '\t' + fastani_percent_match + '\t' + fastani_coverage + '\t' + shigapass_organism + '\t' + ectyper_o + '\t' + ectyper_h + '\t' + ectyper_serotype + '\t' + ectyper_qc + '\t' + sistr_serovar + '\t' + sistr_o + '\t' + sistr_h1 + '\t' + sistr_h2 + '\t' + sistr_qc + '\t' + kleborate_species + '\t' + kleborate_st + '\t' + kleborate_virulence_score + '\t' + kleborate_resistance_score + '\t' + kleborate_k_locus + '\t' + kleborate_k_type + '\t' + kleborate_o_locus + '\t' + kleborate_o_type + '\t' + sccmec_type + '\t' + sccmec_subtype + '\t' + sccmec_meca + '\t' + sccmec_coverage + '\t' + read_match + '\t' + scaffold_match + '\t' + MLST_scheme_1 + '\t' + MLST_type_1 + '\t' + MLST_scheme_2 + '\t' + MLST_type_2 + '\t' + Bla + '\t' + Non_Bla + '\t' + point_mutations_list + '\t' + HV + '\t' + plasmid_marker_list + '\t' + Virulence_Genes + '\t' + Plasmid_Abricate + '\t' + Reason
         busco = True
     return Line, busco, fastani
 
-def Isolate_Line_File(Taxa, fastani, ID, trimmed_counts, ratio_file, MLST_file, quast_file, gamma_ar, gamma_hv, out_file, stats, trimd_kraken, wtasmbld_kraken, mutations, pf_file, extended_qc, shigapass, phx_version, old_phx_version, abricate_vfdb=None, abricate_pf=None):
+def Isolate_Line_File(Taxa, fastani, ID, trimmed_counts, ratio_file, MLST_file, quast_file, gamma_ar, gamma_hv, out_file, stats, trimd_kraken, wtasmbld_kraken, mutations, pf_file, extended_qc, shigapass, phx_version, old_phx_version, abricate_vfdb=None, abricate_pf=None, ectyper=None, sistr=None, kleborate=None, sccmec=None):
     with open(out_file, 'w') as f:
-        Line, busco, fastani = Isolate_Line(Taxa, fastani, ID, trimmed_counts, ratio_file, MLST_file, quast_file, gamma_ar, gamma_hv, stats, trimd_kraken, wtasmbld_kraken, mutations, pf_file, extended_qc, shigapass, phx_version, old_phx_version, abricate_vfdb=abricate_vfdb, abricate_pf=abricate_pf)
+        Line, busco, fastani = Isolate_Line(Taxa, fastani, ID, trimmed_counts, ratio_file, MLST_file, quast_file, gamma_ar, gamma_hv, stats, trimd_kraken, wtasmbld_kraken, mutations, pf_file, extended_qc, shigapass, phx_version, old_phx_version, abricate_vfdb=abricate_vfdb, abricate_pf=abricate_pf, ectyper=ectyper, sistr=sistr, kleborate=kleborate, sccmec=sccmec)
         if busco == True:
-            f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tLongest_Contig\tGC_%\tBUSCO\tBUSCO_DB\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
+            f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tL50\tLongest_Contig\tGC_%\tBUSCO\tBUSCO_DB\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tECTyper_O\tECTyper_H\tECTyper_Serotype\tECTyper_QC\tSISTR_Serovar\tSISTR_O\tSISTR_H1\tSISTR_H2\tSISTR_QC\tKleborate_Species\tKleborate_ST\tKleborate_Virulence_Score\tKleborate_Resistance_Score\tKleborate_K_Locus\tKleborate_K_Type\tKleborate_O_Locus\tKleborate_O_Type\tSCCmec_Type\tSCCmec_Subtype\tSCCmec_mecA\tSCCmec_Coverage\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
         else:
-            f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tLongest_Contig\tGC_%\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
+            f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tL50\tLongest_Contig\tGC_%\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tECTyper_O\tECTyper_H\tECTyper_Serotype\tECTyper_QC\tSISTR_Serovar\tSISTR_O\tSISTR_H1\tSISTR_H2\tSISTR_QC\tKleborate_Species\tKleborate_ST\tKleborate_Virulence_Score\tKleborate_Resistance_Score\tKleborate_K_Locus\tKleborate_K_Type\tKleborate_O_Locus\tKleborate_O_Type\tSCCmec_Type\tSCCmec_Subtype\tSCCmec_mecA\tSCCmec_Coverage\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
         f.write(Line)
 
 def main():
     args = parseArgs()
     # if the output file already exists remove it
-    Isolate_Line_File(args.taxa, args.fastani, args.name, args.trimmed, args.ratio, args.mlst, args.quast, args.ar, args.vir, args.out, args.stats, args.trimd_kraken, args.wtasmbld_kraken, args.mutations, args.pf, args.extended_qc, args.shigapass, args.phx_version, args.old_phoenix_version, abricate_vfdb=args.abricate_vfdb, abricate_pf=args.abricate_pf)
+    Isolate_Line_File(args.taxa, args.fastani, args.name, args.trimmed, args.ratio, args.mlst, args.quast, args.ar, args.vir, args.out, args.stats, args.trimd_kraken, args.wtasmbld_kraken, args.mutations, args.pf, args.extended_qc, args.shigapass, args.phx_version, args.old_phoenix_version, abricate_vfdb=args.abricate_vfdb, abricate_pf=args.abricate_pf, ectyper=args.ectyper, sistr=args.sistr, kleborate=args.kleborate, sccmec=args.sccmec)
 
 if __name__ == '__main__':
     main()

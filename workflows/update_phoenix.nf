@@ -57,6 +57,7 @@ include { SRST2_AR                             } from '../modules/local/srst2_ar
 include { CREATE_INPUT_CHANNELS          } from '../subworkflows/local/create_input_channels'
 include { GENERATE_PIPELINE_STATS_WF     } from '../subworkflows/local/generate_pipeline_stats'
 include { DO_MLST                        } from '../subworkflows/local/do_mlst'
+include { UPDATE_SEROTYPING              } from '../subworkflows/local/update_serotyping'
 
 /*
 ========================================================================================
@@ -266,6 +267,20 @@ workflow UPDATE_PHOENIX_WF {
             checking_taxa_ch
         )
         ch_versions = ch_versions.mix(CHECK_SHIGAPASS_TAXA.out.versions)
+
+        ////////////////////////////////////// ECTYPER / SISTR / KLEBORATE //////////////////////////////////////
+        // Run ECTyper (Escherichia), SISTR (Salmonella), and Kleborate (Klebsiella).
+        // create_input_channels does not emit existing results for these, so run for all
+        // matching isolates that need updating and passed fairy. Moved to a subworkflow
+        // (see subworkflows/local/update_serotyping.nf) to keep this workflow block under
+        // Nextflow/Groovy's compiled-string size limit.
+        UPDATE_SEROTYPING (
+            CHECK_SHIGAPASS_TAXA.out.tax_file.concat(CREATE_INPUT_CHANNELS.out.taxonomy),
+            scaffolds_for_update_ch,
+            CREATE_INPUT_CHANNELS.out.fairy_outcome,
+            isolates_needing_update
+        )
+        ch_versions = ch_versions.mix(UPDATE_SEROTYPING.out.versions)
 
         // If there was a change because of  assembly stats based on meta.id
         assembly_ratios_ch = CHECK_SHIGAPASS_TAXA.out.tax_file.map{meta, tax_file     -> [[id:meta.id, project_id:meta.project_id], tax_file]}\
@@ -561,11 +576,22 @@ workflow UPDATE_PHOENIX_WF {
         shigapass_ch = SHIGAPASS.out.summary.mix(CREATE_INPUT_CHANNELS.out.shigapass)
 
         // Extract [id, project_id] pairs for all isolates in line_summary_ch channel for joining // If shigapass_files is null (no match), replace with empty list
+        // CREATE_SUMMARY_LINE order ends with: shigapass, old_software_version, abricate_vfdb, abricate_pf, ectyper, sistr, kleborate
+        // Abricate is not collected in update mode — pass [] for abricate_vfdb and abricate_pf
         all_id_pairs_ch = line_summary_ch.join(shigapass_ch, by: [[0][0],[0][1]], remainder: true).filter{ it[1] != null }
             .map{ meta, fastp_total_qc, checked_MLSTs, gamma_hv, gamma, gamma_pf, quast_report, assembly_ratio, synopsis, taxonomy, k2_trimd_bh_summary, k2_wtasmbld_bh_summary, report, ani_best_hit, old_version, shigapass_file ->
             def sp = (shigapass_file == null || shigapass_file == []) ? [] : shigapass_file
             return [meta, fastp_total_qc, checked_MLSTs, gamma_hv, gamma, gamma_pf, quast_report, assembly_ratio, synopsis, taxonomy, k2_trimd_bh_summary, k2_wtasmbld_bh_summary, report, ani_best_hit, sp, old_version, [], []]
             }
+            .join(UPDATE_SEROTYPING.out.ectyper_tsv.map{ meta, report -> [[id:meta.id, project_id:meta.project_id], report] }, by: [[0][0],[0][1]], remainder: true)
+            .filter{ it[1] != null }  // drop right-side remainders (non-matching ectyper-only)
+            .map{ it -> it[-1] == null ? it[0..-2] + [[]] : it }  // empty [] for non-E.coli samples
+            .join(UPDATE_SEROTYPING.out.sistr_tsv.map{ meta, report -> [[id:meta.id, project_id:meta.project_id], report] }, by: [[0][0],[0][1]], remainder: true)
+            .filter{ it[1] != null }  // drop right-side remainders (non-matching sistr-only)
+            .map{ it -> it[-1] == null ? it[0..-2] + [[]] : it }  // empty [] for non-Salmonella samples
+            .join(UPDATE_SEROTYPING.out.kleborate_report.map{ meta, report -> [[id:meta.id, project_id:meta.project_id], report] }, by: [[0][0],[0][1]], remainder: true)
+            .filter{ it[1] != null }  // drop right-side remainders (non-matching kleborate-only)
+            .map{ it -> it[-1] == null ? it[0..-2] + [[]] : it }  // empty [] for non-Klebsiella samples
         // rename to line_summary_ch --> just to keep the naming consistent with the original workflow
         line_summary_ch_final = all_id_pairs_ch
 
@@ -731,7 +757,10 @@ workflow UPDATE_PHOENIX_WF {
                 pipeline_stats_ch.concat(CREATE_INPUT_CHANNELS.out.synopsis).unique{ meta, file -> [meta.id, meta.project_id] },
                 SHIGAPASS.out.summary.concat(CREATE_INPUT_CHANNELS.out.shigapass).unique{ meta, file -> [meta.id, meta.project_id] },
                 CREATE_INPUT_CHANNELS.out.busco_short_summary,
-                srst2_for_griphin
+                srst2_for_griphin,
+                UPDATE_SEROTYPING.out.ectyper_tsv,
+                UPDATE_SEROTYPING.out.sistr_tsv,
+                UPDATE_SEROTYPING.out.kleborate_report
             )
 
         def software_versions_ch =empty_ch
