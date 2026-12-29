@@ -35,6 +35,9 @@ include { RENAME_FASTA_HEADERS           } from '../modules/local/rename_fasta_h
 include { GAMMA_S as GAMMA_PF            } from '../modules/local/gammas'
 include { GAMMA as GAMMA_AR              } from '../modules/local/gamma'
 include { GAMMA as GAMMA_HV              } from '../modules/local/gamma'
+include { ABRICATE as ABRICATE_VFDB      } from '../modules/local/abricate'
+include { ABRICATE as ABRICATE_ECOLI_VF  } from '../modules/local/abricate'
+include { ABRICATE as ABRICATE_PF        } from '../modules/local/abricate'
 include { BBMAP_REFORMAT                 } from '../modules/local/contig_less500'
 include { SCAFFOLD_COUNT_CHECK           } from '../modules/local/fairy_scaffold_count_check'
 include { QUAST                          } from '../modules/local/quast'
@@ -300,6 +303,30 @@ workflow SCAFFOLDS_EXTERNAL {
         )
         ch_versions = ch_versions.mix(DETERMINE_TAXA_ID.out.versions)
 
+        // --- Abricate (added to match phoenix.nf): virulence genes (vfdb; ecoli_vf for Escherichia) and plasmid replicons ---
+        scaffolds_and_taxa_ab_ch = BBMAP_REFORMAT.out.filtered_scaffolds.map{ meta, scaffolds -> [[id:meta.id], scaffolds] }
+            .join(DETERMINE_TAXA_ID.out.taxonomy.map{ meta, tax -> [[id:meta.id], tax] }, by: [0])
+
+        ecoli_vf_scaffolds_ch = scaffolds_and_taxa_ab_ch
+            .filter { meta, scaffolds, tax -> new File(tax.toString()).text.contains("Escherichia") }
+            .map { meta, scaffolds, tax -> [meta, scaffolds] }
+
+        non_ecoli_scaffolds_ch = scaffolds_and_taxa_ab_ch
+            .filter { meta, scaffolds, tax -> !new File(tax.toString()).text.contains("Escherichia") }
+            .map { meta, scaffolds, tax -> [meta, scaffolds] }
+
+        ABRICATE_ECOLI_VF(ecoli_vf_scaffolds_ch.map{ meta, scaffolds -> [meta, scaffolds, "ecoli_vf"] })
+        ch_versions = ch_versions.mix(ABRICATE_ECOLI_VF.out.versions)
+
+        ABRICATE_VFDB(non_ecoli_scaffolds_ch.map{ meta, scaffolds -> [meta, scaffolds, "vfdb"] })
+        ch_versions = ch_versions.mix(ABRICATE_VFDB.out.versions)
+
+        abricate_vfdb_ch = ABRICATE_ECOLI_VF.out.report.mix(ABRICATE_VFDB.out.report)
+
+        ABRICATE_PF(BBMAP_REFORMAT.out.filtered_scaffolds.map{ meta, scaffolds -> [[id:meta.id], scaffolds, "plasmidfinder"] })
+        ch_versions = ch_versions.mix(ABRICATE_PF.out.versions)
+        abricate_plasmidfinder_ch = ABRICATE_PF.out.report
+
         ////////////////////////////////////// SHIGAPASS //////////////////////////////////////
         // For isolates that are E. coli or Shigella we will double check the FastANI Taxa ID and correct if necessary
         scaffolds_and_taxa_ch = DETERMINE_TAXA_ID.out.taxonomy.map{it -> get_taxa(it)}.filter{it, meta, taxonomy -> it.contains("Escherichia") || it.contains("Shigella")}.map{get_taxa_output, meta, taxonomy -> [[id:meta.id], taxonomy ]}
@@ -366,7 +393,7 @@ workflow SCAFFOLDS_EXTERNAL {
         // Run Kleborate on Klebsiella samples (KPSC profile; -p kpsc covers K. pneumoniae SC)
         kleborate_taxa_ch = DETERMINE_TAXA_ID.out.taxonomy.map{it -> get_taxa(it)}.filter{it, meta, taxonomy -> it.contains("Klebsiella")}.map{get_taxa_output, meta, taxonomy -> [[id:meta.id], taxonomy ]}
             .join(BBMAP_REFORMAT.out.filtered_scaffolds.map{                                  meta, filtered_scaffolds -> [[id:meta.id], filtered_scaffolds]}, by: [0])
-            .join(SCAFFOLD_COUNT_CHECK.out.outcome.splitCsv(strip:true, by:5).map{            meta, fairy_outcome      -> [meta, [fairy_outcome[0][0], fairy_outcome[1][0], fairy_outcome[2][0], fairy_outcome[3][0], fairy_outcome[4][0]]]}, by: [0])
+            .join(SCAFFOLD_COUNT_CHECK.out.outcome.splitCsv(strip:true, by:5).map{            meta, fairy_outcome      -> [[id:meta.id], [fairy_outcome[0][0], fairy_outcome[1][0], fairy_outcome[2][0], fairy_outcome[3][0], fairy_outcome[4][0]]]}, by: [0])
             .filter { meta, taxonomy, filtered_scaffolds, fairy_outcome -> fairy_outcome[4] == "PASSED: More than 0 scaffolds in ${meta.id} after filtering."}
             .map{ meta, taxonomy, filtered_scaffolds, fairy_outcome -> return [meta, filtered_scaffolds ] }
 
@@ -380,7 +407,7 @@ workflow SCAFFOLDS_EXTERNAL {
         // S. pseudintermedius, S. epidermidis, etc. - anything genus Staphylococcus)
         sccmec_taxa_ch = DETERMINE_TAXA_ID.out.taxonomy.map{it -> get_taxa(it)}.filter{it, meta, taxonomy -> it.contains("Staphylococcus")}.map{get_taxa_output, meta, taxonomy -> [[id:meta.id], taxonomy ]}
             .join(BBMAP_REFORMAT.out.filtered_scaffolds.map{                                  meta, filtered_scaffolds -> [[id:meta.id], filtered_scaffolds]}, by: [0])
-            .join(SCAFFOLD_COUNT_CHECK.out.outcome.splitCsv(strip:true, by:5).map{            meta, fairy_outcome      -> [meta, [fairy_outcome[0][0], fairy_outcome[1][0], fairy_outcome[2][0], fairy_outcome[3][0], fairy_outcome[4][0]]]}, by: [0])
+            .join(SCAFFOLD_COUNT_CHECK.out.outcome.splitCsv(strip:true, by:5).map{            meta, fairy_outcome      -> [[id:meta.id], [fairy_outcome[0][0], fairy_outcome[1][0], fairy_outcome[2][0], fairy_outcome[3][0], fairy_outcome[4][0]]]}, by: [0])
             .filter { meta, taxonomy, filtered_scaffolds, fairy_outcome -> fairy_outcome[4] == "PASSED: More than 0 scaffolds in ${meta.id} after filtering."}
             .map{ meta, taxonomy, filtered_scaffolds, fairy_outcome -> return [meta, filtered_scaffolds ] }
 
@@ -521,7 +548,12 @@ workflow SCAFFOLDS_EXTERNAL {
             .filter{ row -> row[1] != null }
             .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
             .map{ row -> row + [[]] }            // old_software_version placeholder
-            .map{ row -> row + [[], []] }        // abricate_vfdb, abricate_pf placeholders
+            .join(abricate_vfdb_ch.map{ meta, report -> [[id:meta.id], report] }, by: [0], remainder: true)
+            .filter{ row -> row[1] != null }
+            .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
+            .join(abricate_plasmidfinder_ch.map{ meta, report -> [[id:meta.id], report] }, by: [0], remainder: true)
+            .filter{ row -> row[1] != null }
+            .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
             .join(ECTYPER.out.tsv.map{ meta, report -> [[id:meta.id], report] }, by: [0], remainder: true)
             .filter{ row -> row[1] != null }
             .map{ row -> row[-1] == null ? row[0..-2] + [[]] : row }
