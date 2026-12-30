@@ -37,10 +37,10 @@ def get_taxa(taxa_file):
 def taxa_check(genus_match, species_match, gen_sp):
     # species and genus lists
     species = ['Enterococcus_faecalis', 'Enterobacter_cloacae', 'Enterobacter_asburiae','Burkholderia_mallei', 'Bordetella_pertussis', 'Citrobacter_freundii', 'Klebsiella_oxytoca', 'Clostridioides_difficile', 'Corynebacterium_diphtheriae', 'Haemophilus_influenzae', 'Pseudomonas_aeruginosa','Neisseria_gonorrhoeae', 'Neisseria_meningitidis', 
-    'Serratia_marcescens','Staphylococcus_aureus','Staphylococcus_pseudintermedius','Streptococcus_agalactiae','Streptococcus_pyogenes', 'Vibrio_cholerae'
-    'Vibrio_parahaemolyticus', 'Vibrio_vulfinicus']
+    'Serratia_marcescens','Staphylococcus_aureus','Staphylococcus_pseudintermedius','Streptococcus_agalactiae','Streptococcus_pyogenes', 'Vibrio_cholerae',
+    'Vibrio_parahaemolyticus', 'Vibrio_vulnificus']
     genus = ['Salmonella']
-    complex_genera = ['Acinetobacter', 'Escherichia', 'Klebsiella','Campylobacter', 'Shigella', 'Streptococcus', 'Burkholderia'] # for v3.11 update
+    complex_genera = ['Acinetobacter', 'Escherichia', 'Klebsiella','Campylobacter', 'Shigella', 'Streptococcus', 'Burkholderia', 'Bacillus'] # for v3.11 update
     if gen_sp in species:
         taxa=gen_sp
     elif genus_match in genus:
@@ -54,6 +54,12 @@ def taxa_check(genus_match, species_match, gen_sp):
 def complicated_genus(gen_sp, genus_match):
     # Genus lists
     Escherichia = ["Escherichia", "Shigella"]
+    # Bacillus cereus sensu lato (NCBI taxid 86661) -- genomospecies as NCBI names them
+    Bacillus_cereus_group = ['Bacillus_cereus', 'Bacillus_anthracis', 'Bacillus_thuringiensis',
+        'Bacillus_paranthracis', 'Bacillus_toyonensis', 'Bacillus_mycoides', 'Bacillus_wiedmannii',
+        'Bacillus_pacificus', 'Bacillus_tropicus', 'Bacillus_cytotoxicus', 'Bacillus_albus',
+        'Bacillus_paramycoides', 'Bacillus_luti', 'Bacillus_nitratireducens', 'Bacillus_mobilis',
+        'Bacillus_pseudomycoides', 'Bacillus_bombysepticus', 'Bacillus_dicomae', 'Bacillus_mosaicus']
     # Genus_species lists
     Klebsiella = ["Klebsiella_pneumoniae", "Klebsiella_aerogenes"]
     Campylobacter = ['Campylobacter_coli','Campylobacter_jejuni']
@@ -110,6 +116,14 @@ def complicated_genus(gen_sp, genus_match):
         taxa=str("Burkholderia_pseudomallei")
     elif gen_sp in Burk_Pseudo_complex_sp:
         taxa=str("Burkholderia_pseudomallei")
+    elif genus_match == "Bacillus":
+        # Bacillus cereus sensu lato. AMRFinderPlus curates "Bacillus_cereus" but
+        # none of the other group members, and the group is a single species by
+        # ANI, so every member is screened under that organism. Without this the
+        # whole group falls through to "No Match Found", run_amrfinder.nf sets
+        # organism="" and the point-mutation screen never runs -- silently.
+        # Members outside the group (B. subtilis and relatives) are left unmatched.
+        taxa = str("Bacillus_cereus") if gen_sp in Bacillus_cereus_group else "No Match Found"
     else:
         taxa="No Match Found"
     return taxa
