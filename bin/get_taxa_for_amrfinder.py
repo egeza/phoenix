@@ -37,8 +37,8 @@ def get_taxa(taxa_file):
 def taxa_check(genus_match, species_match, gen_sp):
     # species and genus lists
     species = ['Enterococcus_faecalis', 'Enterobacter_cloacae', 'Enterobacter_asburiae','Burkholderia_mallei', 'Bordetella_pertussis', 'Citrobacter_freundii', 'Klebsiella_oxytoca', 'Clostridioides_difficile', 'Corynebacterium_diphtheriae', 'Haemophilus_influenzae', 'Pseudomonas_aeruginosa','Neisseria_gonorrhoeae', 'Neisseria_meningitidis', 
-    'Serratia_marcescens','Staphylococcus_aureus','Staphylococcus_pseudintermedius','Streptococcus_agalactiae','Streptococcus_pyogenes', 'Vibrio_cholerae'
-    'Vibrio_parahaemolyticus', 'Vibrio_vulfinicus']
+    'Serratia_marcescens','Staphylococcus_aureus','Staphylococcus_pseudintermedius','Streptococcus_agalactiae','Streptococcus_pyogenes', 'Vibrio_cholerae',
+    'Vibrio_parahaemolyticus', 'Vibrio_vulnificus']
     genus = ['Salmonella']
     complex_genera = ['Acinetobacter', 'Escherichia', 'Klebsiella','Campylobacter', 'Shigella', 'Streptococcus', 'Burkholderia'] # for v3.11 update
     if gen_sp in species:

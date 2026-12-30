@@ -2,11 +2,11 @@ process AMRFINDERPLUS_RUN {
     tag "$meta.id"
     label 'process_medium'
     if (params.mode_upper == "CLIA") { // in case they diverge in the future. 
-        //4.2.7-2026-03-24.1
-        container 'staphb/ncbi-amrfinderplus@sha256:90e57a65bde22d3270ca13d43e59470aa2aa544b0b377fad7d8b2d1032e9741f'
+        //4.2.22-2026-03-24.1
+        container 'staphb/ncbi-amrfinderplus@sha256:dea4ebf68d8d853db4127fb7350731436bfb82ea0e6417e8e7061e809f102e40'
     } else {
-        //4.2.7-2026-03-24.1
-        container 'staphb/ncbi-amrfinderplus@sha256:90e57a65bde22d3270ca13d43e59470aa2aa544b0b377fad7d8b2d1032e9741f'
+        //4.2.22-2026-03-24.1
+        container 'staphb/ncbi-amrfinderplus@sha256:dea4ebf68d8d853db4127fb7350731436bfb82ea0e6417e8e7061e809f102e40'
     }
 
     input:
