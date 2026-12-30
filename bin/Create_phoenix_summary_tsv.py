@@ -54,25 +54,75 @@ def get_fastani_org(row):
     else:
         return ''
 
+def read_summary_header(path):
+    """First line of a per-sample summaryline file, or None if unreadable."""
+    try:
+        with open(path, "r") as fh:
+            line = fh.readline().rstrip("\n")
+        return line if line else None
+    except OSError:
+        return None
+
+
+def union_header(input_list_sorted):
+    """Build the output header from the per-sample files themselves.
+
+    Phoenix_summary_line.py owns the real schema: it writes a 55-column header
+    when BUSCO produced output and a 53-column one when it did not, and it
+    includes the Kleborate_* and SCCmec_* columns. Hardcoding a header here let
+    the two drift apart -- on 2026-12-29 the gatherer wrote 43 names over 53-field
+    rows, so every column from Final_Taxa_ID onward was read under the wrong name
+    and nothing errored. Taking the header from the data makes that impossible,
+    and keeps working if more columns are added upstream.
+
+    BUSCO can also succeed for some isolates and fail for others in the same run,
+    which gives files with different headers. The widest header wins and narrower
+    rows are padded by name, so columns stay aligned either way.
+    """
+    headers, widest = [], None
+    for path in input_list_sorted:
+        h = read_summary_header(path)
+        if h is None or "Final_Taxa_ID" not in h:
+            continue            # old format; handled by the conversion branch
+        cols = h.split("\t")
+        headers.append((path, cols))
+        if widest is None or len(cols) > len(widest):
+            widest = cols
+    if widest is None:
+        return None, {}
+    shapes = {len(c) for _, c in headers}
+    if len(shapes) > 1:
+        print(f"NOTE: per-sample summary lines have differing column counts "
+              f"{sorted(shapes)}; using the widest ({len(widest)}) and padding "
+              f"the rest by column name.")
+    return widest, dict(headers)
+
+
 def List_TSV(output_file, input_list, busco, updater, phx_version):
+    try: #if there are numbers in the name then use that to sort
+        print(f"Sorting input files by numeric values in their names")
+        if updater == True:
+            def extract_sample_id(filepath):
+                filename = os.path.basename(filepath)
+                if filename.endswith('_summaryline.tsv'):
+                    return filename.replace("_summaryline.tsv","")  # Remove '_summaryline.tsv' suffix
+                return filename
+            input_list_sorted=sorted(input_list, key=extract_sample_id)
+        else:
+            input_list_sorted=sorted(input_list, key=lambda x: int("".join([i for i in x if i.isdigit()])))
+    except: #if no numbers then use only alphabetically
+        input_list_sorted=sorted(input_list)
+
+    out_cols, per_file = union_header(input_list_sorted)
+
     with open(output_file, 'w') as f:
-        if not busco: # if --busco is not passed
+        if out_cols is not None:
+            f.write('\t'.join(out_cols) + '\n')
+        elif not busco: # no new-format input to take a header from
             f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tL50\tLongest_Contig\tGC_%\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tECTyper_O\tECTyper_H\tECTyper_Serotype\tECTyper_QC\tSISTR_Serovar\tSISTR_O\tSISTR_H1\tSISTR_H2\tSISTR_QC\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
-        if busco:
+        else:
             f.write('WGS_ID\tPHX_Version\tAuto_QC_Outcome\tWarning_Count\tEstimated_Coverage\tGenome_Length\tAssembly_Ratio_(STDev)\t#_of_Scaffolds_>500bp\tN50\tL50\tLongest_Contig\tGC_%\tBUSCO\tBUSCO_DB\tFinal_Taxa_ID\tTaxa_Source\tFastANI_Organism\tFastANI_%ID\tFastANI_%Coverage\tShigaPass_Organism\tECTyper_O\tECTyper_H\tECTyper_Serotype\tECTyper_QC\tSISTR_Serovar\tSISTR_O\tSISTR_H1\tSISTR_H2\tSISTR_QC\tKraken2_Trimd\tKraken2_Weighted\tMLST_Scheme_1\tMLST_1\tMLST_Scheme_2\tMLST_2\tGAMMA_Beta_Lactam_Resistance_Genes\tGAMMA_Other_AR_Genes\tAMRFinder_Point_Mutations\tHypervirulence_Genes\tPlasmid_Incompatibility_Replicons\tVirulence_Genes\tPlasmid_Abricate\tAuto_QC_Failure_Reason\n')
-        try: #if there are numbers in the name then use that to sort
-            print(f"Sorting input files by numeric values in their names")
-            if updater == True:
-                def extract_sample_id(filepath):
-                    filename = os.path.basename(filepath)
-                    if filename.endswith('_summaryline.tsv'):
-                        return filename.replace("_summaryline.tsv","")  # Remove '_summaryline.tsv' suffix
-                    return filename
-                input_list_sorted=sorted(input_list, key=extract_sample_id)
-            else:
-                input_list_sorted=sorted(input_list, key=lambda x: int("".join([i for i in x if i.isdigit()])))
-        except: #if no numbers then use only alphabetically
-            input_list_sorted=sorted(input_list)
+
         for file in input_list_sorted:
             with open(file, "r") as f2:
                 print(f"Processing file: {file}")
@@ -127,9 +177,17 @@ def List_TSV(output_file, input_list, busco, updater, phx_version):
                         f.write('\t'.join(str(row[col]) if col in row and pd.notna(row[col]) else '' for col in headers) + '\n')
                     continue
                 else:
-                    # New format: copy data rows (header already consumed via next(f2))
+                    # New format. Align this file's own columns onto the output
+                    # header by NAME rather than copying the row verbatim, so a
+                    # file with fewer columns (BUSCO absent) cannot shift the
+                    # ones that follow.
+                    file_cols = header.rstrip('\n').split('\t')
                     for line in f2:
-                        f.write(line.strip('\n') + '\n')
+                        vals = line.rstrip('\n').split('\t')
+                        if len(vals) < len(file_cols):
+                            vals += [''] * (len(file_cols) - len(vals))
+                        row = dict(zip(file_cols, vals))
+                        f.write('\t'.join(row.get(c, '') for c in out_cols) + '\n')
 
 def collect_files(all_samples):
     # Only per-sample summary lines — avoid picking up other staged *.tsv files
