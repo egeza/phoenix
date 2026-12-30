@@ -20,15 +20,7 @@ process AMRFINDERPLUS_RUN {
 
     script:
     // use --organism
-    // params.amrfinder_organism overrides the taxonomy lookup for every sample.
-    // Needed when a study is restricted to one curated organism but the taxonomy
-    // step cannot name every isolate: in the B. cereus group, isolates whose
-    // closest RefSeq match is an unnamed "Bacillus sp." strain fall through to
-    // "No Match Found", so AMRFinderPlus would run without --organism for those
-    // and with it for the rest -- different screens applied within one dataset.
-    if ( params.amrfinder_organism ) {
-        organism = "--organism ${params.amrfinder_organism}"
-    } else if ( "${organism_param[0]}" != "No Match Found") {
+    if ( "${organism_param[0]}" != "No Match Found") {
         organism = "--organism ${organism_param[0]}"
     } else { organism = "" }
     //set up for terra
