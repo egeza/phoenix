@@ -348,7 +348,7 @@ workflow PHOENIX_EXQC {
 
         // Checking single copy genes for assembly completeness
         BUSCO (
-            busco_ch, 'auto_prok', []
+            busco_ch, params.busco_lineage, []
         )
         ch_versions = ch_versions.mix(BUSCO.out.versions)
 
