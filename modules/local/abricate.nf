@@ -1,8 +1,8 @@
 process ABRICATE {
     tag "${meta.id}"
     label 'process_medium'
-    // abricate v1.2.0
-    container 'staphb/abricate@sha256:559c16a1817d53fe4ddbd68ff4810245cd501e15606bb38e5e0f85e5103b4860'
+    // abricate v1.4.0
+    container 'staphb/abricate@sha256:57961f1bee80bf5643e6d7d7295a4b7a8f871e8021ca8db3ce4989f51da62732'
     publishDir "${params.outdir}/${meta.id}/abricate", mode: params.publish_dir_mode, saveAs: { filename -> filename.equals('versions.yml') ? null : filename }
 
     input:

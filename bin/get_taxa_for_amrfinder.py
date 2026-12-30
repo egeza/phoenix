@@ -122,7 +122,7 @@ def write_file(taxa, output_file_prefix, file_name):
 
 def abritamr_taxa_check(genus_match, species_match, gen_sp):
     gen_sp_matches = ["Burkholderia_cepacia, Burkholderia_pseudomallei","Enterobacter_asburiae","Enterobacter_cloacae","Enterococcus_faecalis","Enterococcus_faecium","Klebsiella_oxytoca", "Klebsiella_pneumoniae", 
-                      "Staphylococcus_aureus","Staphylococcus_pseudintermedius","Streptococcus_agalactiae","Streptococcus_pneumoniae","Streptococcus_pyogenes","Vibrio_cholerae","Vibrio_vulfinicus","Vibrio_parahaemolyticus", 
+                      "Staphylococcus_aureus","Staphylococcus_pseudintermedius","Streptococcus_agalactiae","Streptococcus_pneumoniae","Streptococcus_pyogenes","Vibrio_cholerae","Vibrio_vulnificus","Vibrio_parahaemolyticus", 
                       "Neisseria_gonorrhoeae","Neisseria_meningitidis","Acinetobacter_baumannii","Clostridioides_difficile","Citrobacter_freundii","Pseudomonas_aeruginosa","Serratia_marcescens"]
     if genus_match == "Campylobacter":
         taxa = str("Campylobacter")
